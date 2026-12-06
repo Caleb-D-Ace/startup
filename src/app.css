@@ -797,7 +797,11 @@ main {
 .canvas-scroll {
   max-width: 100%;
   width: 100%;
-  height: 480px;
+  /* A bit taller than the canvas's exact 480px -- its border (--canvas-border,
+     up to a few px per side depending on theme) adds to its rendered size
+     without this slack, a vertical scrollbar would appear even on a huge
+     window just to accommodate the border, not genuine overflow. */
+  height: calc(480px + 0.75rem);
   overflow: auto;
 }
 

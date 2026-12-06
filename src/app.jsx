@@ -53,6 +53,11 @@ export default function App() {
                     <a href="https://github.com/Caleb-D-Ace/startup" target="_blank" rel="noopener"> View source on GitHub</a>
                 </p>
 
+                <label className="theme-switcher" htmlFor="theme-toggle">
+                    <span>Light mode</span>
+                    <input type="checkbox" id="theme-toggle" className="theme-toggle-input" />
+                </label>
+
                 </footer>
             </div>
           </AuthProvider>
