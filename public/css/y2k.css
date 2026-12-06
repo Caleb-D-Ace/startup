@@ -1,29 +1,248 @@
-/* Y2K skin: overrides modern.css's tokens whenever the footer's #theme-toggle
-   checkbox is checked. :has() lets the checkbox live anywhere in the document
-   (the footer) instead of needing to be a preceding sibling of what it themes.
-   When JS/localStorage-driven theming lands later, only the selector below
-   needs to change (to :root[data-theme="y2k"]) -- the token names stay put.
-   Placeholder values below -- actual look TBD. */
-:root:has(#theme-toggle:checked) {
-  --color-bg: #eeeeee;
-  --color-surface: #ffffff;
-  --color-text: #222222;
-  --color-text-muted: #666666;
-  --color-heading: #111111;
-  --color-accent: #999999;
-  --color-accent-contrast: #ffffff;
-  --color-border: #999999;
+/* Y2K/graffiti skin -- the default look now. Active whenever the footer's
+   #theme-toggle checkbox is NOT checked; checking it switches to light
+   mode (modern.css's plain, always-unconditional :root rule, which simply
+   wins back once this file's :not(:checked) condition stops matching --
+   modern.css itself needed no changes to support this swap). Loosely inspired by
+   Splatoon 3's menu UI (bold condensed type, neon sticker-tag
+   highlights, chunky rounded badges) and Jet Set Radio Future's spray-paint
+   tool (thick cel-shade black outlines, electric cyan/pink graffiti palette
+   against a moody dark backdrop).
 
-  --font-body: sans-serif;
-  --font-heading: var(--font-body);
+   :has() lets the checkbox live anywhere in the document (the footer)
+   instead of needing to be a preceding sibling of what it themes. When
+   JS/localStorage-driven theming lands later, only the selector needs to
+   change (to :root:not([data-theme="light"]) or similar) -- the token
+   names and the rest of this file stay put. */
 
-  --radius: 0;
-  --shadow: none;
+:root:has(#theme-toggle:not(:checked)) {
+  --color-bg: #221c30;
+  --color-surface: #2d2440;
+  --color-text: #f2eefb;
+  --color-text-muted: #a99bc2;
+  --color-heading: #ffffff;
+  --color-accent: #00e5ff;
+  --color-accent-contrast: #0b0e14;
+  --color-link: #ff3fa6;
+  --color-border: #0a0a0a;
 
-  --header-bg-color: var(--color-surface);
-  --header-bg-image: url("../images/wildtextures_white-brick-wall.jpg");
+  --font-body: "Baloo 2", sans-serif;
+  --font-heading: "Bungee", var(--font-body);
+
+  --radius: 0.2rem;
+  --shadow: 4px 4px 0 #000000;
+
+  --header-bg-color: #1a1024;
+  --header-bg-image: none;
   --header-text-color: #ffffff;
+  --header-hover-bg: rgba(0, 229, 255, 0.18);
 
-  --canvas-border: 2px dashed var(--color-border);
-  --canvas-bg: #dddddd;
+  --canvas-border: 3px solid #000000;
+  /* Near-white, not matching the dark chrome around it -- the painting
+     surface itself should stay a neutral backdrop so painted colors read
+     accurately, regardless of the surrounding theme. */
+  --canvas-bg: #eeeeee;
+
+  /* Y2K-only -- no modern.css equivalent, only ever read from within this
+     file. Lime "sticker tag" pop for active/hover states, distinct from
+     the cyan primary accent (matching Splatoon's two-accent menu look). */
+  --color-highlight: #d4ff2a;
+}
+
+/* ---- Background: faint cyan cyber-grid, a classic Y2K/digital motif.
+   Low opacity so it reads as texture, not a distraction under content. ---- */
+
+body:has(#theme-toggle:not(:checked)) .body {
+  /* repeating-linear-gradient, not linear-gradient tiled via
+     background-size -- a plain gradient tiled at an angle fragments at
+     each tile's edge instead of forming continuous lines (that's why the
+     grid vanished the first attempt). Repeating-gradient repeats natively
+     along its own angle, independent of any tile grid, so 28deg/118deg
+     (90deg apart, so it's still a true grid, just tilted) render correctly
+     as continuous lines at any angle. */
+  background-image:
+    repeating-linear-gradient(3deg, rgba(0, 229, 255, 0.08) 0, rgba(0, 229, 255, 0.08) 1px, transparent 1px, transparent 40px),
+    repeating-linear-gradient(93deg, rgba(0, 229, 255, 0.08) 0, rgba(0, 229, 255, 0.08) 1px, transparent 1px, transparent 40px);
+}
+
+/* ---- Typography ---- */
+
+body:has(#theme-toggle:not(:checked)) p {
+  line-height: 1.15;
+}
+
+body:has(#theme-toggle:not(:checked)) h1,
+body:has(#theme-toggle:not(:checked)) h2,
+body:has(#theme-toggle:not(:checked)) h3 {
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.7);
+}
+
+/* ---- Buttons / inputs / selects: chunky "sticker button" treatment ----
+   Excludes the few elements with their own deliberate special-cased look:
+   .theme-toggle-input (custom pill switch), .palette-swatch (deliberately
+   borderless, see color-palette-picker's own comment), and range sliders
+   (styled separately below, a black box around a slider thumb looks broken). */
+
+body:has(#theme-toggle:not(:checked)) button:not(.theme-toggle-input):not(.palette-swatch),
+body:has(#theme-toggle:not(:checked)) input:not([type="range"]):not(.theme-toggle-input),
+body:has(#theme-toggle:not(:checked)) select {
+  border: 2px solid #000000;
+  box-shadow: 3px 3px 0 #000000;
+}
+
+body:has(#theme-toggle:not(:checked)) button:not(.theme-toggle-input):not(.palette-swatch) {
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+body:has(#theme-toggle:not(:checked)) button:not(.theme-toggle-input):not(.palette-swatch):hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 #000000;
+}
+
+body:has(#theme-toggle:not(:checked)) button:not(.theme-toggle-input):not(.palette-swatch):active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #000000;
+}
+
+/* Chunky retro slider track/thumb -- browsers require separate vendor
+   pseudo-elements, no shorthand covers both. */
+body:has(#theme-toggle:not(:checked)) input[type="range"] {
+  height: 1.4rem;
+}
+
+body:has(#theme-toggle:not(:checked)) input[type="range"]::-webkit-slider-runnable-track {
+  height: 0.5rem;
+  background: var(--color-surface);
+  border: 2px solid #000000;
+  border-radius: var(--radius);
+}
+
+body:has(#theme-toggle:not(:checked)) input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: -0.4rem;
+  background: var(--color-accent);
+  border: 2px solid #000000;
+  border-radius: 2px;
+}
+
+body:has(#theme-toggle:not(:checked)) input[type="range"]::-moz-range-track {
+  height: 0.5rem;
+  background: var(--color-surface);
+  border: 2px solid #000000;
+  border-radius: var(--radius);
+}
+
+body:has(#theme-toggle:not(:checked)) input[type="range"]::-moz-range-thumb {
+  width: 1.1rem;
+  height: 1.1rem;
+  background: var(--color-accent);
+  border: 2px solid #000000;
+  border-radius: 2px;
+}
+
+/* ---- Thicken 1px hairline borders to bold 2px black across the board ---- */
+
+body:has(#theme-toggle:not(:checked)) .panel,
+body:has(#theme-toggle:not(:checked)) .avatar-icon,
+body:has(#theme-toggle:not(:checked)) .toolbar,
+body:has(#theme-toggle:not(:checked)) .toolbar fieldset,
+body:has(#theme-toggle:not(:checked)) .color-palette-picker,
+body:has(#theme-toggle:not(:checked)) .pixel-inspector,
+body:has(#theme-toggle:not(:checked)) .swatches-popup,
+body:has(#theme-toggle:not(:checked)) .speech-bubble,
+body:has(#theme-toggle:not(:checked)) .site-header,
+body:has(#theme-toggle:not(:checked)) .site-footer {
+  border-color: #000000;
+  border-width: 2px;
+}
+
+/* ---- Nav: lime sticker-tag hover/active, tilted like a stuck-on label ---- */
+
+body:has(#theme-toggle:not(:checked)) .site-nav a {
+  border: 2px solid transparent;
+}
+
+/* .active is NavLink's own built-in class, added automatically whenever a
+   link's route matches the current page -- no JS changes needed here. */
+body:has(#theme-toggle:not(:checked)) .site-nav a:hover,
+body:has(#theme-toggle:not(:checked)) .site-nav a:focus-visible,
+body:has(#theme-toggle:not(:checked)) .site-nav a.active,
+body:has(#theme-toggle:not(:checked)) .about-link.active {
+  background-color: var(--color-highlight);
+  color: #0b0e14;
+  border-color: #000000;
+  box-shadow: 2px 2px 0 #000000;
+  transform: rotate(-2deg);
+}
+
+/* Decorative permanent tilt on the logo -- static content, not interactive,
+   so a fixed rotation can't misalign anything functional. */
+body:has(#theme-toggle:not(:checked)) .brand-logo {
+  transform: rotate(-3deg);
+}
+
+/* ---- Selected controls: grow, tilt, switch to the lime highlight, and
+   get a second rotated shape peeking out from behind -- a layered-sticker
+   look. Reserved for controls with enough surrounding space that this
+   can't overlap a neighbor; tightly-packed swatch grids get a lighter
+   rotation-only treatment further below instead. */
+
+body:has(#theme-toggle:not(:checked)) #tool-select button[aria-pressed="true"],
+body:has(#theme-toggle:not(:checked)):has(#palette-toggle:checked) label.panel-toggle-btn[for="palette-toggle"],
+body:has(#theme-toggle:not(:checked)):has(#activity-toggle:checked) label.panel-toggle-btn[for="activity-toggle"] {
+  position: relative;
+  z-index: 1;
+  background-color: var(--color-highlight);
+  color: #0b0e14;
+  border-color: #000000;
+  transform: scale(1.12) rotate(-4deg);
+}
+
+body:has(#theme-toggle:not(:checked)) #tool-select button[aria-pressed="true"]::before,
+body:has(#theme-toggle:not(:checked)):has(#palette-toggle:checked) label.panel-toggle-btn[for="palette-toggle"]::before,
+body:has(#theme-toggle:not(:checked)):has(#activity-toggle:checked) label.panel-toggle-btn[for="activity-toggle"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-accent);
+  border: 2px solid #000000;
+  border-radius: var(--radius);
+  transform: rotate(8deg);
+}
+
+/* Lighter touch for tightly-packed swatch grids -- rotation and the lime
+   highlight, but no scale/peeking shape, so a selected swatch can't grow
+   into (or get obscured by a shape overlapping) its neighbors. */
+
+body:has(#theme-toggle:not(:checked)) .swatch-selected {
+  border-color: var(--color-highlight);
+  box-shadow: 0 0 0 2px var(--color-highlight);
+  transform: rotate(-6deg);
+}
+
+body:has(#theme-toggle:not(:checked)) .palette-swatch[aria-pressed="true"] {
+  transform: rotate(-6deg);
+}
+
+/* ---- Scrollbar (WebKit only -- progressive enhancement, not required) ---- */
+
+body:has(#theme-toggle:not(:checked)) ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+body:has(#theme-toggle:not(:checked)) ::-webkit-scrollbar-track {
+  background: var(--color-bg);
+}
+
+body:has(#theme-toggle:not(:checked)) ::-webkit-scrollbar-thumb {
+  background: var(--color-accent);
+  border: 2px solid #000000;
 }
