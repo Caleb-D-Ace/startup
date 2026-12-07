@@ -3,8 +3,8 @@
 // piece still a client-only localStorage mock -- deliberately so, it's
 // per-device preference, not shared data.
 
-export const CANVAS_WIDTH = 854;
-export const CANVAS_HEIGHT = 480;
+export const CANVAS_WIDTH = 1280;
+export const CANVAS_HEIGHT = 720;
 
 // ---- The 256-color palette (true "8-bit color") -------------------------
 // 3 bits red, 3 bits green, 2 bits blue -- 8x8x4 = 256 values (RGB332,

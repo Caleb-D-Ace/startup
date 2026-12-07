@@ -797,7 +797,7 @@ main {
 .canvas-scroll {
   max-width: 100%;
   width: 100%;
-  height: calc(480px + 0.75rem);
+  height: calc(720px + 0.75rem);
   overflow: auto;
 }
 
@@ -811,7 +811,7 @@ main {
 #paintwall-canvas {
   display: block;
   /* Centers horizontally whenever .canvas-scroll is wider than the canvas's
-     native 854px (the normal desktop case -- it was plain left-aligned
+     native 1280px (the normal desktop case -- it was plain left-aligned
      before). Auto margins simply resolve to 0 when the canvas is wider
      than its container instead (narrow viewports), so this doesn't fight
      .canvas-scroll's overflow:auto panning -- unlike justify-content:
