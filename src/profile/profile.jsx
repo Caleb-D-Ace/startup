@@ -3,7 +3,14 @@ import { useAuth } from '../AuthContext';
 import { BrushColorControl, DEFAULT_BRUSH_COLOR } from '../canvas/BrushColorControl';
 import { PaintCanvas } from '../canvas/PaintCanvas';
 import { loadAvatar, saveAvatar } from '../canvas/canvasApi';
-import { rasterizeStroke, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE } from '../canvas/brush';
+import {
+  rasterizeStroke,
+  MIN_BRUSH_SIZE,
+  MAX_BRUSH_SIZE,
+  MIN_AIRBRUSH_DENSITY,
+  MAX_AIRBRUSH_DENSITY,
+  DEFAULT_AIRBRUSH_DENSITY,
+} from '../canvas/brush';
 import { getLevelProgress } from '../canvas/xp';
 
 const DEFAULT_BRUSH_SIZE = 5;
@@ -15,6 +22,7 @@ export function Profile() {
   const [brushColor, setBrushColor] = useState(DEFAULT_BRUSH_COLOR);
   const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH_SIZE);
   const [brushShape, setBrushShape] = useState(DEFAULT_BRUSH_SHAPE);
+  const [brushDensity, setBrushDensity] = useState(DEFAULT_AIRBRUSH_DENSITY);
 
   // Seeded from this user's saved avatar, not the shared wall -- same
   // append-only contract as Wall.jsx's pixelsRef.
@@ -57,7 +65,7 @@ export function Profile() {
     };
   }, [username]);
 
-  const brush = { shape: brushShape, size: brushSize, paletteIndex: brushColor };
+  const brush = { shape: brushShape, size: brushSize, density: brushDensity, paletteIndex: brushColor };
 
   // XP always comes from the server (wall painting), never the local
   // avatar canvas. AuthContext's xp is already kept current.
@@ -175,6 +183,22 @@ export function Profile() {
                     onChange={(event) => setBrushSize(Number(event.target.value))}
                   />
                 </div>
+
+                {brushShape === 'airbrush' && (
+                  <div className="field">
+                    <label htmlFor="avatar-brush-density">Density</label>
+                    <input
+                      type="range"
+                      id="avatar-brush-density"
+                      name="avatar-brush-density"
+                      min={MIN_AIRBRUSH_DENSITY}
+                      max={MAX_AIRBRUSH_DENSITY}
+                      step="0.05"
+                      value={brushDensity}
+                      onChange={(event) => setBrushDensity(Number(event.target.value))}
+                    />
+                  </div>
+                )}
 
                 <div className="field">
                   <label id="avatar-color-picker-label">Brush color</label>

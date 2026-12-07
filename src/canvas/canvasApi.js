@@ -123,8 +123,8 @@ export async function clearCanvas() {
 
 /**
  * Submits a stroke or one chunk of a longer one: { points, shape, size,
- * paletteIndex }. No username -- the server derives the painter from the
- * auth cookie. Returns { pixels, username, xp, level }.
+ * density, paletteIndex }. No username -- the server derives the painter
+ * from the auth cookie. Returns { pixels, username, xp, level }.
  */
 // Serializes submissions so overlapping requests from a fast drag can't
 // resolve out of order and let an earlier stroke overwrite a later one.

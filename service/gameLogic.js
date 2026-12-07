@@ -8,20 +8,6 @@
 // here. If brush.js's shape/physics or xp.js's leveling curve ever change,
 // mirror the change here too.
 
-// Brush radius bounds mirrored from src/canvas/brush.js's MIN/MAX_BRUSH_SIZE.
-const MIN_BRUSH_SIZE = 2;
-const MAX_BRUSH_SIZE = 40;
-
-// Airbrush coverage fraction at each end of the size range -- mirrored from
-// src/canvas/brush.js's own AIRBRUSH_MIN/MAX_DENSITY + airbrushDensity.
-const AIRBRUSH_MAX_DENSITY = 0.85;
-const AIRBRUSH_MIN_DENSITY = 0.15;
-
-function airbrushDensity(size) {
-  const t = Math.min(1, Math.max(0, (size - MIN_BRUSH_SIZE) / (MAX_BRUSH_SIZE - MIN_BRUSH_SIZE)));
-  return AIRBRUSH_MAX_DENSITY - t * (AIRBRUSH_MAX_DENSITY - AIRBRUSH_MIN_DENSITY);
-}
-
 // Deterministic spread generation using (dx, dy, size). Always
 // hashes to the same value, in [0, 1). Mirrored from brush.js.
 function hashToUnitInterval(a, b, c) {
@@ -32,13 +18,13 @@ function hashToUnitInterval(a, b, c) {
   return h / 4294967296;
 }
 
-function getBrushCells(shape, size, cx, cy) {
+function getBrushCells(shape, size, cx, cy, density = 1) {
   const cells = [];
   const radiusSquared = size * size;
-  const density = shape === 'airbrush' ? airbrushDensity(size) : 1;
+  const threshold = shape === 'airbrush' ? density : 1;
   for (let dy = -size; dy <= size; dy++) {
     for (let dx = -size; dx <= size; dx++) {
-      if (dx * dx + dy * dy <= radiusSquared && hashToUnitInterval(dx, dy, size) < density) {
+      if (dx * dx + dy * dy <= radiusSquared && hashToUnitInterval(dx, dy, size) < threshold) {
         cells.push({ x: cx + dx, y: cy + dy });
       }
     }
@@ -69,7 +55,7 @@ function interpolatePoints(from, to, size) {
 }
 
 function rasterizeStroke(stroke, canvasWidth, canvasHeight) {
-  const { points, shape, size } = stroke;
+  const { points, shape, size, density } = stroke;
   const seen = new Set();
   const cells = [];
 
@@ -89,11 +75,11 @@ function rasterizeStroke(stroke, canvasWidth, canvasHeight) {
     return cells;
   }
 
-  getBrushCells(shape, size, points[0].x, points[0].y).forEach(({ x, y }) => addCell(x, y));
+  getBrushCells(shape, size, points[0].x, points[0].y, density).forEach(({ x, y }) => addCell(x, y));
 
   for (let i = 1; i < points.length; i++) {
     interpolatePoints(points[i - 1], points[i], size).forEach((point) => {
-      getBrushCells(shape, size, point.x, point.y).forEach(({ x, y }) => addCell(x, y));
+      getBrushCells(shape, size, point.x, point.y, density).forEach(({ x, y }) => addCell(x, y));
     });
   }
 

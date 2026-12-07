@@ -14,16 +14,11 @@ export const CHUNK_TIME_MS = 250; // ...or after this much time, whichever comes
 export const MIN_BRUSH_SIZE = 2;
 export const MAX_BRUSH_SIZE = 40;
 
-// Airbrush coverage fraction at each end of the size range
-// I modeled the airbrush after real spray cans, which are denser when close to the surface
-// and are more spread out when held further away.
-const AIRBRUSH_MAX_DENSITY = 0.85; // coverage fraction at MIN_BRUSH_SIZE
-const AIRBRUSH_MIN_DENSITY = 0.15; // coverage fraction at MAX_BRUSH_SIZE
-
-function airbrushDensity(size) {
-  const t = Math.min(1, Math.max(0, (size - MIN_BRUSH_SIZE) / (MAX_BRUSH_SIZE - MIN_BRUSH_SIZE)));
-  return AIRBRUSH_MAX_DENSITY - t * (AIRBRUSH_MAX_DENSITY - AIRBRUSH_MIN_DENSITY);
-}
+// Airbrush density slider bounds -- user-controlled coverage fraction, not
+// derived from size.
+export const MIN_AIRBRUSH_DENSITY = 0.05;
+export const MAX_AIRBRUSH_DENSITY = 1;
+export const DEFAULT_AIRBRUSH_DENSITY = 0.5;
 
 // Deterministic stand-in for Math.random() -- same (dx, dy, size) always
 // hashes to the same value, in [0, 1).
@@ -37,21 +32,22 @@ function hashToUnitInterval(a, b, c) {
 
 /**
  * The set of {x, y} canvas-pixel cells one brush dab covers, centered at
- * (cx, cy). 'round' fills the disc solid; 'airbrush' covers the same disc
- * but thins it out per airbrushDensity, for a spray-can texture.
+ * (cx, cy). 'round' fills the disc solid; 'airbrush' thins it out per
+ * `density` (0-1, ignored for 'round'), for a spray-can texture.
  * @param {'round'|'airbrush'} shape
  * @param {number} size - brush radius in pixels
  * @param {number} cx
  * @param {number} cy
+ * @param {number} [density] - defaults to 1 (solid)
  * @returns {{x: number, y: number}[]}
  */
-export function getBrushCells(shape, size, cx, cy) {
+export function getBrushCells(shape, size, cx, cy, density = 1) {
   const cells = [];
   const radiusSquared = size * size;
-  const density = shape === 'airbrush' ? airbrushDensity(size) : 1;
+  const threshold = shape === 'airbrush' ? density : 1;
   for (let dy = -size; dy <= size; dy++) {
     for (let dx = -size; dx <= size; dx++) {
-      if (dx * dx + dy * dy <= radiusSquared && hashToUnitInterval(dx, dy, size) < density) {
+      if (dx * dx + dy * dy <= radiusSquared && hashToUnitInterval(dx, dy, size) < threshold) {
         cells.push({ x: cx + dx, y: cy + dy });
       }
     }
@@ -99,13 +95,13 @@ export function interpolatePoints(from, to, size) {
  * full set of canvas-pixel cells it paints: interpolates gaps between
  * consecutive points, unions each point's brush dab, dedupes, and clips to
  * the canvas bounds.
- * @param {{points: {x:number,y:number}[], shape: string, size: number}} stroke
+ * @param {{points: {x:number,y:number}[], shape: string, size: number, density?: number}} stroke
  * @param {number} canvasWidth
  * @param {number} canvasHeight
  * @returns {{x:number,y:number}[]}
  */
 export function rasterizeStroke(stroke, canvasWidth, canvasHeight) {
-  const { points, shape, size } = stroke;
+  const { points, shape, size, density } = stroke;
   const seen = new Set();
   const cells = [];
 
@@ -125,11 +121,11 @@ export function rasterizeStroke(stroke, canvasWidth, canvasHeight) {
     return cells;
   }
 
-  getBrushCells(shape, size, points[0].x, points[0].y).forEach(({ x, y }) => addCell(x, y));
+  getBrushCells(shape, size, points[0].x, points[0].y, density).forEach(({ x, y }) => addCell(x, y));
 
   for (let i = 1; i < points.length; i++) {
     interpolatePoints(points[i - 1], points[i], size).forEach((point) => {
-      getBrushCells(shape, size, point.x, point.y).forEach(({ x, y }) => addCell(x, y));
+      getBrushCells(shape, size, point.x, point.y, density).forEach(({ x, y }) => addCell(x, y));
     });
   }
 

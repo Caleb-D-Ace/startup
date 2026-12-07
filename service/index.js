@@ -191,12 +191,12 @@ apiRouter.get('/wall/pixel/:x/:y', async (req, res) => {
 // username is included at the top level (not just per-pixel) so the
 // response is still meaningful when a stroke rasterizes to zero pixels.
 apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
-  const { points, shape, size, paletteIndex } = req.body;
+  const { points, shape, size, density, paletteIndex } = req.body;
   if (!Array.isArray(points)) {
     return res.status(400).send({ msg: 'points required' });
   }
 
-  const cells = rasterizeStroke({ points, shape, size }, CANVAS_WIDTH, CANVAS_HEIGHT);
+  const cells = rasterizeStroke({ points, shape, size, density }, CANVAS_WIDTH, CANVAS_HEIGHT);
   const paintedAt = Date.now();
 
   const pixels = cells.map(({ x, y }) => ({ x, y, paletteIndex, username: req.user.username }));

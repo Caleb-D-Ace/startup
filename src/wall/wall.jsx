@@ -13,7 +13,13 @@ import {
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
 } from '../canvas/canvasApi';
-import { MIN_BRUSH_SIZE, MAX_BRUSH_SIZE } from '../canvas/brush';
+import {
+  MIN_BRUSH_SIZE,
+  MAX_BRUSH_SIZE,
+  MIN_AIRBRUSH_DENSITY,
+  MAX_AIRBRUSH_DENSITY,
+  DEFAULT_AIRBRUSH_DENSITY,
+} from '../canvas/brush';
 import { getColorSuggestions, jitterHex } from '../canvas/colorApi';
 import { useAuth } from '../AuthContext';
 
@@ -35,6 +41,7 @@ export function Wall() {
   const [brushColor, setBrushColor] = useState(DEFAULT_BRUSH_COLOR);
   const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH_SIZE);
   const [brushShape, setBrushShape] = useState(DEFAULT_BRUSH_SHAPE);
+  const [brushDensity, setBrushDensity] = useState(DEFAULT_AIRBRUSH_DENSITY);
   const [tool, setTool] = useState('brush'); // 'brush' | 'selection'
 
   // Painting requires an identity to attribute it to -- logged-out visitors
@@ -210,7 +217,7 @@ export function Wall() {
     return unsubscribe;
   }, []);
 
-  const brush = { shape: brushShape, size: brushSize, paletteIndex: brushColor };
+  const brush = { shape: brushShape, size: brushSize, density: brushDensity, paletteIndex: brushColor };
 
   // Snaps the suggestion's arbitrary RGB onto the nearest real palette
   // slot -- same hexToPaletteIndex a custom-picker pick or a quick swatch
@@ -409,6 +416,22 @@ export function Wall() {
                     onChange={(event) => setBrushSize(Number(event.target.value))}
                   />
                 </div>
+
+                {brushShape === 'airbrush' && (
+                  <div className="field">
+                    <label htmlFor="brush-density">Density</label>
+                    <input
+                      type="range"
+                      id="brush-density"
+                      name="brush-density"
+                      min={MIN_AIRBRUSH_DENSITY}
+                      max={MAX_AIRBRUSH_DENSITY}
+                      step="0.05"
+                      value={brushDensity}
+                      onChange={(event) => setBrushDensity(Number(event.target.value))}
+                    />
+                  </div>
+                )}
 
                 <div className="field">
                   <label id="color-picker-label">Brush color</label>

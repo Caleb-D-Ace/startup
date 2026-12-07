@@ -70,9 +70,9 @@ export function drawPixels(ctx, pixels, startIndex = 0) {
  * @param {number} [resetToken] - bump alongside pixelsVersion on a full
  *   replacement, so a redraw happens even when it isn't shorter. Defaults
  *   to 0; omit if a caller never replaces wholesale.
- * @param {{shape:string, size:number, paletteIndex:number}} brush - current tool config
+ * @param {{shape:string, size:number, density?:number, paletteIndex:number}} brush - current tool config
  * @param {'brush'|'selection'} [tool] - defaults to 'brush'.
- * @param {(chunk: {points:{x:number,y:number}[], shape:string, size:number, paletteIndex:number}) => void} onStrokeChunk
+ * @param {(chunk: {points:{x:number,y:number}[], shape:string, size:number, density?:number, paletteIndex:number}) => void} onStrokeChunk
  * @param {(point: {x:number,y:number,clientX:number,clientY:number}) => void} [onInspectPixel] -
  *   fires on a tap (not a drag) while tool === 'selection'. clientX/clientY (the
  *   tap's viewport position) are included so the caller can anchor a
@@ -143,7 +143,7 @@ export function PaintCanvas({ id, width, height, pixels, pixelsVersion, resetTok
         ctx.fill();
         return;
       }
-      getBrushCells(brush.shape, brush.size, x, y).forEach(({ x: cx, y: cy }) => {
+      getBrushCells(brush.shape, brush.size, x, y, brush.density).forEach(({ x: cx, y: cy }) => {
         ctx.fillRect(cx, cy, 1, 1);
       });
     });
@@ -159,6 +159,7 @@ export function PaintCanvas({ id, width, height, pixels, pixelsVersion, resetTok
       points: stroke.pendingPoints,
       shape: brush.shape,
       size: brush.size,
+      density: brush.density,
       paletteIndex: brush.paletteIndex,
     });
 
