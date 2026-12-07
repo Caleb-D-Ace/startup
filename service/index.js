@@ -20,8 +20,8 @@ const authCookieName = 'token';
 // window/localStorage and would crash under Node. These two numbers are
 // simple enough that copying them carries far less drift risk than
 // reimplementing the actual rasterization algorithm would.
-const CANVAS_WIDTH = 854;
-const CANVAS_HEIGHT = 480;
+const CANVAS_WIDTH = 1280;
+const CANVAS_HEIGHT = 720;
 
 // Mints a fresh token for this login, remembers it on the user (so several
 // browsers/devices can be logged in as the same user at once), and sets it
