@@ -44,7 +44,7 @@ function withPromoted(list, value, count) {
 
 // Wall.jsx and Profile.jsx both import this rather than declaring their own
 // copy, so the two toolbars can't drift out of sync with each other either.
-export const DEFAULT_BRUSH_COLOR = NAMED_SWATCHES.blue;
+export const DEFAULT_BRUSH_COLOR = NAMED_SWATCHES.black;
 
 const DEFAULT_QUICK_SWATCHES = withPromoted(Object.values(NAMED_SWATCHES), DEFAULT_BRUSH_COLOR, QUICK_SWATCH_COUNT);
 

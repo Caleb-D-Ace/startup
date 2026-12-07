@@ -7,13 +7,14 @@ import { rasterizeStroke, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE } from '../canvas/brush
 import { getLevelProgress } from '../canvas/xp';
 
 const DEFAULT_BRUSH_SIZE = 5;
-const BRUSH_SHAPE = 'round'; // only shape implemented so far -- avatar-brush-style select below isn't wired to this yet
+const DEFAULT_BRUSH_SHAPE = 'round';
 const AVATAR_SIZE = 400;
 
 export function Profile() {
   const { username, notifyAvatarChanged, xp } = useAuth();
   const [brushColor, setBrushColor] = useState(DEFAULT_BRUSH_COLOR);
   const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH_SIZE);
+  const [brushShape, setBrushShape] = useState(DEFAULT_BRUSH_SHAPE);
 
   // Seeded from this user's saved avatar, not the shared wall -- same
   // append-only contract as Wall.jsx's pixelsRef.
@@ -56,7 +57,7 @@ export function Profile() {
     };
   }, [username]);
 
-  const brush = { shape: BRUSH_SHAPE, size: brushSize, paletteIndex: brushColor };
+  const brush = { shape: brushShape, size: brushSize, paletteIndex: brushColor };
 
   // XP always comes from the server (wall painting), never the local
   // avatar canvas. AuthContext's xp is already kept current.
@@ -147,11 +148,16 @@ export function Profile() {
               <div className="toolbar-controls">
                 <div className="field">
                   <label htmlFor="avatar-brush-style">Brush style</label>
-                  <select id="avatar-brush-style" name="avatar-brush-style">
+                  <select
+                    id="avatar-brush-style"
+                    name="avatar-brush-style"
+                    value={brushShape}
+                    onChange={(event) => setBrushShape(event.target.value)}
+                  >
                     <option value="round">Round</option>
-                    {/* Not implemented yet -- round is the only shape brush.js/PaintCanvas support right now.
+                    <option value="airbrush">Airbrush</option>
+                    {/* Not implemented yet -- brush.js/PaintCanvas don't support these shapes.
                     <option value="square">Square</option>
-                    <option value="spray">Spray</option>
                     <option value="calligraphy">Calligraphy</option>
                     */}
                   </select>

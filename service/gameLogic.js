@@ -8,12 +8,37 @@
 // here. If brush.js's shape/physics or xp.js's leveling curve ever change,
 // mirror the change here too.
 
+// Brush radius bounds mirrored from src/canvas/brush.js's MIN/MAX_BRUSH_SIZE.
+const MIN_BRUSH_SIZE = 2;
+const MAX_BRUSH_SIZE = 40;
+
+// Airbrush coverage fraction at each end of the size range -- mirrored from
+// src/canvas/brush.js's own AIRBRUSH_MIN/MAX_DENSITY + airbrushDensity.
+const AIRBRUSH_MAX_DENSITY = 0.85;
+const AIRBRUSH_MIN_DENSITY = 0.15;
+
+function airbrushDensity(size) {
+  const t = Math.min(1, Math.max(0, (size - MIN_BRUSH_SIZE) / (MAX_BRUSH_SIZE - MIN_BRUSH_SIZE)));
+  return AIRBRUSH_MAX_DENSITY - t * (AIRBRUSH_MAX_DENSITY - AIRBRUSH_MIN_DENSITY);
+}
+
+// Deterministic spread generation using (dx, dy, size). Always
+// hashes to the same value, in [0, 1). Mirrored from brush.js.
+function hashToUnitInterval(a, b, c) {
+  let h = (a * 374761393 + b * 668265263 + c * 2246822519) >>> 0;
+  h = (h ^ (h >>> 15)) >>> 0;
+  h = (h * 2654435761) >>> 0;
+  h = (h ^ (h >>> 13)) >>> 0;
+  return h / 4294967296;
+}
+
 function getBrushCells(shape, size, cx, cy) {
   const cells = [];
   const radiusSquared = size * size;
+  const density = shape === 'airbrush' ? airbrushDensity(size) : 1;
   for (let dy = -size; dy <= size; dy++) {
     for (let dx = -size; dx <= size; dx++) {
-      if (dx * dx + dy * dy <= radiusSquared) {
+      if (dx * dx + dy * dy <= radiusSquared && hashToUnitInterval(dx, dy, size) < density) {
         cells.push({ x: cx + dx, y: cy + dy });
       }
     }

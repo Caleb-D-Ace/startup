@@ -26,7 +26,7 @@ function gridToPixels(grid) {
 }
 
 const DEFAULT_BRUSH_SIZE = 5;
-const BRUSH_SHAPE = 'round'; // only shape implemented so far -- brush-style select below isn't wired to this yet
+const DEFAULT_BRUSH_SHAPE = 'round';
 const SUGGESTION_DEBOUNCE_MS = 400; // avoids firing a request per intermediate color while clicking around
 const ACTIVITY_FEED_LIMIT = 15; // most-recent-first, capped so a long session doesn't grow this list unboundedly
 
@@ -34,6 +34,7 @@ export function Wall() {
   const { username, updateXp } = useAuth();
   const [brushColor, setBrushColor] = useState(DEFAULT_BRUSH_COLOR);
   const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH_SIZE);
+  const [brushShape, setBrushShape] = useState(DEFAULT_BRUSH_SHAPE);
   const [tool, setTool] = useState('brush'); // 'brush' | 'selection'
 
   // Painting requires an identity to attribute it to -- logged-out visitors
@@ -209,7 +210,7 @@ export function Wall() {
     return unsubscribe;
   }, []);
 
-  const brush = { shape: BRUSH_SHAPE, size: brushSize, paletteIndex: brushColor };
+  const brush = { shape: brushShape, size: brushSize, paletteIndex: brushColor };
 
   // Snaps the suggestion's arbitrary RGB onto the nearest real palette
   // slot -- same hexToPaletteIndex a custom-picker pick or a quick swatch
@@ -381,11 +382,16 @@ export function Wall() {
 
                 <div className="field toolbar-push">
                   <label htmlFor="brush-style">Brush style</label>
-                  <select id="brush-style" name="brush-style">
+                  <select
+                    id="brush-style"
+                    name="brush-style"
+                    value={brushShape}
+                    onChange={(event) => setBrushShape(event.target.value)}
+                  >
                     <option value="round">Round</option>
-                    {/* Not implemented yet -- round is the only shape brush.js/PaintCanvas support right now.
+                    <option value="airbrush">Airbrush</option>
+                    {/* Not implemented yet -- brush.js/PaintCanvas don't support these shapes.
                     <option value="square">Square</option>
-                    <option value="spray">Spray</option>
                     <option value="calligraphy">Calligraphy</option>
                     */}
                   </select>

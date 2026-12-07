@@ -14,24 +14,44 @@ export const CHUNK_TIME_MS = 250; // ...or after this much time, whichever comes
 export const MIN_BRUSH_SIZE = 2;
 export const MAX_BRUSH_SIZE = 40;
 
+// Airbrush coverage fraction at each end of the size range
+// I modeled the airbrush after real spray cans, which are denser when close to the surface
+// and are more spread out when held further away.
+const AIRBRUSH_MAX_DENSITY = 0.85; // coverage fraction at MIN_BRUSH_SIZE
+const AIRBRUSH_MIN_DENSITY = 0.15; // coverage fraction at MAX_BRUSH_SIZE
+
+function airbrushDensity(size) {
+  const t = Math.min(1, Math.max(0, (size - MIN_BRUSH_SIZE) / (MAX_BRUSH_SIZE - MIN_BRUSH_SIZE)));
+  return AIRBRUSH_MAX_DENSITY - t * (AIRBRUSH_MAX_DENSITY - AIRBRUSH_MIN_DENSITY);
+}
+
+// Deterministic stand-in for Math.random() -- same (dx, dy, size) always
+// hashes to the same value, in [0, 1).
+function hashToUnitInterval(a, b, c) {
+  let h = (a * 374761393 + b * 668265263 + c * 2246822519) >>> 0;
+  h = (h ^ (h >>> 15)) >>> 0;
+  h = (h * 2654435761) >>> 0;
+  h = (h ^ (h >>> 13)) >>> 0;
+  return h / 4294967296;
+}
+
 /**
  * The set of {x, y} canvas-pixel cells one brush dab covers, centered at
- * (cx, cy). Only 'round' is implemented for now; other shapes land later
- * without changing this function's signature.
- * @param {'round'} shape
+ * (cx, cy). 'round' fills the disc solid; 'airbrush' covers the same disc
+ * but thins it out per airbrushDensity, for a spray-can texture.
+ * @param {'round'|'airbrush'} shape
  * @param {number} size - brush radius in pixels
  * @param {number} cx
  * @param {number} cy
  * @returns {{x: number, y: number}[]}
  */
 export function getBrushCells(shape, size, cx, cy) {
-  // Only 'round' exists today, so this doesn't branch on `shape` yet -- a
-  // future shape adds a branch here, not a signature change.
   const cells = [];
   const radiusSquared = size * size;
+  const density = shape === 'airbrush' ? airbrushDensity(size) : 1;
   for (let dy = -size; dy <= size; dy++) {
     for (let dx = -size; dx <= size; dx++) {
-      if (dx * dx + dy * dy <= radiusSquared) {
+      if (dx * dx + dy * dy <= radiusSquared && hashToUnitInterval(dx, dy, size) < density) {
         cells.push({ x: cx + dx, y: cy + dy });
       }
     }
