@@ -143,18 +143,25 @@ apiRouter.get('/avatar/:username', async (req, res) => {
   res.json(avatar ? pixelsToParallelArrays(avatar) : null);
 });
 
-// Reshapes the database's returned pixels collection into the frontend's expected
-// object shape: "x,y" -> {paletteIndex, username, paintedAt}
-function canvasToWallState(pixels) {
-  const wallState = {};
+// Reshapes the database's pixel documents into parallel arrays for the wire
+// -- same idea as pixelsToParallelArrays, but starting from stored {_id,
+// paletteIndex, userID, paintedAt} docs (x/y only live inside _id, "x,y")
+// instead of {x,y,paletteIndex} objects. Drops userID/paintedAt entirely:
+// the initial wall load never used them (gridToPixels on the client threw
+// them straight away) -- the per-pixel inspector hits /wall/pixel/:x/:y for
+// that instead -- so sending them for every one of tens of thousands of
+// pixels on every load was pure waste.
+function canvasToWallArrays(pixels) {
+  const xs = [];
+  const ys = [];
+  const palette = [];
   pixels.forEach((pixel) => {
-    wallState[pixel._id] = {
-      paletteIndex: pixel.paletteIndex,
-      username: pixel.userID,
-      paintedAt: pixel.paintedAt,
-    };
+    const [x, y] = pixel._id.split(',').map(Number);
+    xs.push(x);
+    ys.push(y);
+    palette.push(pixel.paletteIndex);
   });
-  return wallState;
+  return { xs, ys, palette };
 }
 
 // Reshapes the database's returned pixel document into the frontend's expected shape
@@ -174,7 +181,7 @@ function formatPixel(pixel) {
 // view the wall, logged in or not.
 apiRouter.get('/wall', async (req, res) => {
   const canvas = await database.getCanvas();
-  res.send(canvasToWallState(canvas));
+  res.send(canvasToWallArrays(canvas));
 });
 
 // Get the currently selected pixel

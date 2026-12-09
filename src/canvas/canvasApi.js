@@ -74,31 +74,27 @@ function notify(event) {
   subscribers.forEach((callback) => callback(event));
 }
 
-// Stale-while-revalidate cache of the last-fetched server wall state. Lets
-// the wall paint instantly on mount instead of waiting on a fetch, then
-// silently swap to the real state (see wall.jsx).
+// Used to hold a stale-while-revalidate copy of the whole wall state, so the
+// wall could paint instantly on mount instead of waiting on a fetch. Dropped:
+// that copy only ever grows (every pixel ever painted, never pruned -- it's
+// 3MB+ already), and wall.jsx now wipes it on every load anyway rather than
+// show possibly-stale content, so keeping it written was pure waste.
 const CANVAS_CACHE_KEY = "paintwall-canvas-cache";
 
-/** Last-known wall state from the previous fetchCanvasState() call, or {} if none yet. */
-export function getCanvasStateCache() {
+/** Wipes any leftover copy from before that cache was removed. */
+export function clearCanvasStateCache() {
   try {
-    const raw = localStorage.getItem(CANVAS_CACHE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    localStorage.removeItem(CANVAS_CACHE_KEY);
   } catch {
-    return {};
+    // fine -- nothing to clean up if storage isn't available
   }
 }
 
-/** The real wall state, fetched from the server -- also refreshes the cache. */
+/** The real wall state, fetched from the server as {xs, ys, palette} -- see
+ * fromParallelArrays. */
 export async function fetchCanvasState() {
   const response = await fetch("/api/wall");
-  const grid = await response.json();
-  try {
-    localStorage.setItem(CANVAS_CACHE_KEY, JSON.stringify(grid));
-  } catch {
-    // fine -- just means the next load won't have a warm cache
-  }
-  return grid;
+  return response.json();
 }
 
 /**
@@ -110,13 +106,6 @@ export async function clearCanvas() {
   const response = await fetch("/api/wall", { method: "DELETE" });
   if (!response.ok) {
     return;
-  }
-  // Keep the stale-while-revalidate cache in sync too, or a reload before
-  // the next fetchCanvasState() would briefly repaint the pixels just cleared.
-  try {
-    localStorage.setItem(CANVAS_CACHE_KEY, JSON.stringify({}));
-  } catch {
-    // fine -- just means the next load won't have a warm cache
   }
   notify({ type: "clear" });
 }
@@ -130,8 +119,36 @@ export async function clearCanvas() {
 // resolve out of order and let an earlier stroke overwrite a later one.
 let pendingSubmission = Promise.resolve();
 
+// A chunk that fails outright (dropped request, server hiccup) gets retried
+// a few times before giving up -- but the retries (backoff delays included)
+// have to happen *inside* this chunk's own pendingSubmission slot, not after
+// a fresh call from outside it. Retrying via a brand-new submitStroke() call
+// would requeue behind whatever's joined the chain in the meantime, letting
+// this chunk's (possibly-successful-on-retry) pixels land after a later
+// chunk's and overwrite them -- the exact out-of-order overwrite this chain
+// exists to prevent.
+const STROKE_RETRY_ATTEMPTS = 3;
+const STROKE_RETRY_DELAY_MS = 500; // doubles each retry
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function submitStrokeWithRetry(stroke) {
+  for (let attempt = 0; attempt <= STROKE_RETRY_ATTEMPTS; attempt++) {
+    try {
+      return await submitStrokeNow(stroke);
+    } catch (err) {
+      if (attempt === STROKE_RETRY_ATTEMPTS) {
+        throw err;
+      }
+      await delay(STROKE_RETRY_DELAY_MS * 2 ** attempt);
+    }
+  }
+}
+
 export function submitStroke(stroke) {
-  const result = pendingSubmission.then(() => submitStrokeNow(stroke));
+  const result = pendingSubmission.then(() => submitStrokeWithRetry(stroke));
   // Swallowed here so one failed submission doesn't break the chain for
   // whatever's queued after it -- the caller still sees the real rejection.
   pendingSubmission = result.catch(() => {});
@@ -144,6 +161,9 @@ async function submitStrokeNow(stroke) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(stroke),
   });
+  if (!response.ok) {
+    throw new Error(`Stroke submission failed: ${response.status} ${response.statusText}`);
+  }
   const result = await response.json();
   const { pixels, username } = result;
 
@@ -189,7 +209,9 @@ function toParallelArrays(pixels) {
   };
 }
 
-function fromParallelArrays({ xs, ys, palette }) {
+/** Parallel-arrays {xs, ys, palette} -> [{x, y, paletteIndex}, ...]. Shared
+ * by avatars and the bulk wall fetch -- same wire shape either way. */
+export function fromParallelArrays({ xs, ys, palette }) {
   return xs.map((x, i) => ({ x, y: ys[i], paletteIndex: palette[i] }));
 }
 

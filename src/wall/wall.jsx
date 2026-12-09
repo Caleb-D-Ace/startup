@@ -2,12 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { BrushColorControl, useQuickSwatches } from '../canvas/BrushColorControl';
 import { PaintCanvas, drawPixels } from '../canvas/PaintCanvas';
 import {
-  getCanvasStateCache,
+  clearCanvasStateCache,
   fetchCanvasState,
+  fromParallelArrays,
   getPixelOwner,
   subscribe,
   submitStroke,
-  clearCanvas,
   paletteIndexToHex,
   hexToPaletteIndex,
   CANVAS_WIDTH,
@@ -22,14 +22,6 @@ import {
 } from '../canvas/brush';
 import { getColorSuggestions, jitterHex } from '../canvas/colorApi';
 import { useAuth } from '../AuthContext';
-
-// Shared by the cache-seeded render and the post-fetch replacement.
-function gridToPixels(grid) {
-  return Object.entries(grid).map(([key, value]) => {
-    const [x, y] = key.split(',').map(Number);
-    return { x, y, paletteIndex: value.paletteIndex };
-  });
-}
 
 const DEFAULT_BRUSH_SIZE = 5;
 const DEFAULT_BRUSH_SHAPE = 'round';
@@ -128,13 +120,14 @@ export function Wall() {
   // Held in a ref, mutated in place via push(), rather than React state --
   // a chunk commits every ~28px/250ms while dragging, and rebuilding this
   // from scratch on every one scales with the whole session's history
-  // instead of just what's new. Seeded synchronously from a cached
-  // snapshot (not a real fetch) so history is visible on the first paint;
-  // the effect below swaps in the real fetched state once it resolves.
-  const pixelsRef = useRef(null);
-  if (pixelsRef.current === null) {
-    pixelsRef.current = gridToPixels(getCanvasStateCache());
-  }
+  // instead of just what's new. Starts empty; the effect below fills it in
+  // once the real fetch resolves (see isLoading).
+  const pixelsRef = useRef([]);
+
+  // True until the initial fetchCanvasState() below resolves -- shown as a
+  // loading overlay over the canvas instead of painting from a stale cached
+  // copy (see clearCanvasStateCache in the effect below).
+  const [isLoading, setIsLoading] = useState(true);
 
   // pixelsRef.current is always the same array object (mutated, not
   // replaced), so PaintCanvas can't tell "something changed" from its
@@ -153,18 +146,20 @@ export function Wall() {
   const fetchPendingRef = useRef(true);
   const fetchBufferRef = useRef([]);
 
-  // The cached seed above may be stale or empty -- fetch the real wall
-  // once on mount and swap it in. Merged with fetchBufferRef rather than
-  // assigned outright, since a stroke (including the user's own) can
-  // commit and get appended to pixelsRef while this fetch is still in
-  // flight; a plain overwrite here would silently erase it.
+  // Wipes any leftover stale-while-revalidate copy from before every load
+  // started clearing it out, then fetches the real wall and swaps it in.
+  // Merged with fetchBufferRef rather than assigned outright, since a stroke
+  // (including the user's own) can commit and get appended to pixelsRef
+  // while this fetch is still in flight; a plain overwrite here would
+  // silently erase it.
   useEffect(() => {
     let cancelled = false;
+    clearCanvasStateCache();
     fetchCanvasState().then((grid) => {
       if (cancelled) {
         return;
       }
-      let merged = gridToPixels(grid);
+      let merged = fromParallelArrays(grid);
       fetchBufferRef.current.forEach((event) => {
         merged = event.type === 'clear' ? [] : merged.concat(event.pixels);
       });
@@ -173,6 +168,7 @@ export function Wall() {
       pixelsRef.current = merged;
       setPixelsVersion((v) => v + 1);
       setWallResetToken((t) => t + 1);
+      setIsLoading(false);
     });
     return () => {
       cancelled = true;
@@ -238,6 +234,13 @@ export function Wall() {
     return unsubscribe;
   }, []);
 
+  // True once a chunk has failed to save after all retries -- surfaced
+  // below the canvas so a persistence failure isn't purely silent. Cleared
+  // on the next successful chunk rather than timed out, so it stays visible
+  // for as long as the problem (and the resulting browser/database drift)
+  // actually persists.
+  const [strokeSaveError, setStrokeSaveError] = useState(false);
+
   const brush = { shape: brushShape, size: brushSize, density: brushDensity, paletteIndex: brushColor };
 
   // Snaps the suggestion's arbitrary RGB onto the nearest real palette
@@ -249,25 +252,15 @@ export function Wall() {
   }
 
   async function handleStrokeChunk(chunk) {
-    const { xp, level } = await submitStroke(chunk);
-    updateXp(xp, level);
-  }
-
-  // A confirm() guard since this wipes the shared wall for everyone, not
-  // just this browser -- cheap insurance against a stray click. The actual
-  // reset (pixelsRef, pixelsVersion) happens in the subscription above,
-  // not here, same as a real stroke: this just tells canvasApi it happened.
-  //
-  // Dismissing window.confirm() restores focus to the button that opened
-  // it, and since this one sits below a tall canvas, the browser's own
-  // scroll-focused-element-into-view behavior can shove the page down
-  // hundreds of pixels to do that -- scrolling the now-cleared canvas
-  // half off-screen. scrollIntoView pulls it back immediately after.
-  async function handleClearCanvas() {
-    // Handy dandy line to make sure that the user is desirous to clear the canvas. This entire method will die in the final product.
-    if (window.confirm('Clear the entire wall? This cannot be undone.')) {
-      await clearCanvas();
-      document.getElementById('paintwall-canvas')?.scrollIntoView({ block: 'nearest' });
+    try {
+      // submitStroke already retries a failed chunk a few times internally
+      // (see canvasApi.js) before giving up.
+      const { xp, level } = await submitStroke(chunk);
+      updateXp(xp, level);
+      setStrokeSaveError(false);
+    } catch (err) {
+      console.error('A stroke chunk failed to save after retries -- it is visible locally but was not persisted:', err);
+      setStrokeSaveError(true);
     }
   }
 
@@ -465,6 +458,14 @@ export function Wall() {
               </PaintCanvas>
             </div>
 
+            {isLoading && (
+              <div className="canvas-loading-overlay">
+                <span>Loading&hellip;</span>
+              </div>
+            )}
+
+            {strokeSaveError && <p className="stroke-save-error">Error: Stroke not saved</p>}
+
             {inspectedPixel && (
               <>
                 <div className="bubble-backdrop" onClick={handleCloseInspector}></div>
@@ -530,7 +531,6 @@ export function Wall() {
           </fieldset>
 
           <button type="button" id="save-wall-btn" onClick={handleSaveWall}>Save Wall</button>
-          <button type="button" id="clear-canvas-btn" onClick={handleClearCanvas}>Clear Canvas (Testing)</button>
         </div>
 
         {/* Mobile-only: reveal the palette/activity panels without scrolling the page */}

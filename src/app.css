@@ -1010,11 +1010,35 @@ main {
 
 /* ---- Canvas ---- */
 
+/* Positioning context for .canvas-loading-overlay below -- it covers this
+   whole area (including .canvas-scroll) rather than just the native-sized
+   canvas, so it still reads as "blocking the wall" on a narrow viewport
+   where .canvas-scroll is scrolled/panned away from the canvas's origin. */
+.wall-canvas-area {
+  position: relative;
+}
+
 .canvas-scroll {
   max-width: 100%;
   width: 100%;
   height: calc(720px + 0.75rem);
   overflow: auto;
+}
+
+.canvas-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(60, 60, 60, 0.85);
+  color: #ffffff;
+  font-size: 1.5rem;
+}
+
+.stroke-save-error {
+  color: #c0392b;
+  font-weight: bold;
 }
 
 /* Deliberately NOT width:100%/height:auto -- brush size is chosen in real

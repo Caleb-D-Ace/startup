@@ -68,9 +68,14 @@ async function getPixel(x, y) {
   return pixelCollection.findOne({ _id: `${x},${y}` });
 }
 
-/** @returns {object[]} every currently-painted pixel */
+/**
+ * @returns {object[]} every currently-painted pixel, trimmed to just what
+ * the initial wall load actually uses (_id, paletteIndex) -- userID/paintedAt
+ * aren't needed here; getPixel() below still returns the full document for
+ * the per-pixel inspector.
+ */
 async function getCanvas() {
-  return pixelCollection.find({}).toArray();
+  return pixelCollection.find({}, { projection: { paletteIndex: 1 } }).toArray();
 }
 
 /**
