@@ -1,0 +1,33 @@
+- generic [ref=f36e3]:
+  - banner [ref=f36e4]:
+    - heading [level=1] [ref=f36e6]:
+      - link [ref=f36e7] [cursor=pointer]:
+        - /url: /
+        - img "Paintwall home" [ref=f36e8]
+    - navigation [ref=f36e9]:
+      - list [ref=f36e10]:
+        - listitem [ref=f36e11]:
+          - link "The Wall" [ref=f36e12] [cursor=pointer]:
+            - /url: /
+        - listitem [ref=f36e13]:
+          - link "Top Artists" [ref=f36e14] [cursor=pointer]:
+            - /url: /artists
+        - listitem [ref=f36e15]:
+          - link "My Avatar" [ref=f36e16] [cursor=pointer]:
+            - /url: /profile
+        - listitem [ref=f36e17]:
+          - link "About" [ref=f36e18] [cursor=pointer]:
+            - /url: /about
+    - checkbox "Account menu" [ref=f36e19]
+    - generic [ref=f36e21]:
+      - button "Login" [ref=f36e22] [cursor=pointer]
+      - button "Register" [ref=f36e23] [cursor=pointer]
+  - main [ref=f36e24]
+  - contentinfo [ref=f36e25]:
+    - paragraph [ref=f36e26]:
+      - text: Paintwall — a startup project by Caleb D for CS 260.
+      - link "View source on GitHub" [ref=f36e27] [cursor=pointer]:
+        - /url: https://github.com/Caleb-D-Ace/startup
+    - generic [ref=f36e28]:
+      - generic [ref=f36e29]: Light mode
+      - checkbox "Light mode" [ref=f36e30] [cursor=pointer]

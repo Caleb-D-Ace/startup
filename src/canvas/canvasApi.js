@@ -90,11 +90,48 @@ export function clearCanvasStateCache() {
   }
 }
 
-/** The real wall state, fetched from the server as {xs, ys, palette} -- see
- * fromParallelArrays. */
-export async function fetchCanvasState() {
-  const response = await fetch("/api/wall");
-  return response.json();
+/**
+ * The wall's current state as of the server's last periodic snapshot (see
+ * service/snapshot.js) -- a PNG instead of per-pixel JSON, decoded back into
+ * the usual {x,y,paletteIndex}[] shape here so the rest of the app (PaintCanvas,
+ * handleSaveWall, etc.) never has to know the wire format changed. Alpha 0
+ * marks "unpainted" (see snapshot.js) -- not white, since white is itself a
+ * paintable palette color and would otherwise be indistinguishable from blank.
+ * @returns {Promise<{pixels: {x:number,y:number,paletteIndex:number}[], since: number}>}
+ */
+export async function fetchWallSnapshot() {
+  const response = await fetch("/api/wall/snapshot.png");
+  const since = Number(response.headers.get("X-Snapshot-Since"));
+  const blob = await response.blob();
+  const bitmap = await createImageBitmap(blob);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = CANVAS_WIDTH;
+  canvas.height = CANVAS_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0);
+  const { data } = ctx.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  const pixels = [];
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) {
+      continue; // unpainted
+    }
+    const pixelIndex = i / 4;
+    pixels.push({
+      x: pixelIndex % CANVAS_WIDTH,
+      y: Math.floor(pixelIndex / CANVAS_WIDTH),
+      paletteIndex: rgbToPaletteIndex(data[i], data[i + 1], data[i + 2]),
+    });
+  }
+  return { pixels, since };
+}
+
+/** Pixels painted after `since` -- the delta to layer on top of a loaded
+ * snapshot (see fetchWallSnapshot). */
+export async function fetchPixelsSince(since) {
+  const response = await fetch(`/api/wall/since/${since}`);
+  return fromParallelArrays(await response.json());
 }
 
 /**
@@ -150,21 +187,28 @@ async function submitStrokeWithRetry(stroke) {
 // Count of strokes handed to submitStroke that haven't settled yet (still
 // waiting their turn in the chain above, or actually in flight) -- exposed
 // so a beforeunload handler (see wall.jsx) can warn before the backlog this
-// serialization can build up gets silently abandoned by a reload.
+// serialization can build up gets silently abandoned by a reload, and
+// broadcast via the same notify() other events use so wall.jsx can show a
+// live "Saving... (n)" indicator instead of just a one-shot unload dialog.
 let pendingStrokeCount = 0;
 
 export function getPendingStrokeCount() {
   return pendingStrokeCount;
 }
 
+function setPendingStrokeCount(count) {
+  pendingStrokeCount = count;
+  notify({ type: "pending-count", count });
+}
+
 export function submitStroke(stroke) {
-  pendingStrokeCount += 1;
+  setPendingStrokeCount(pendingStrokeCount + 1);
   const result = pendingSubmission.then(() => submitStrokeWithRetry(stroke));
   // Swallowed here so one failed submission doesn't break the chain for
   // whatever's queued after it -- the caller still sees the real rejection.
   pendingSubmission = result.catch(() => {});
   result.finally(() => {
-    pendingStrokeCount -= 1;
+    setPendingStrokeCount(pendingStrokeCount - 1);
   });
   return result;
 }

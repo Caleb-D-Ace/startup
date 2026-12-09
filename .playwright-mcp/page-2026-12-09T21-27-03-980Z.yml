@@ -1,0 +1,59 @@
+- generic [ref=f37e3]:
+  - banner [ref=f37e4]:
+    - heading [level=1] [ref=f37e6]:
+      - link [ref=f37e7] [cursor=pointer]:
+        - /url: /
+        - img "Paintwall home" [ref=f37e8]
+    - navigation [ref=f37e9]:
+      - list [ref=f37e10]:
+        - listitem [ref=f37e11]:
+          - link "The Wall" [ref=f37e12] [cursor=pointer]:
+            - /url: /
+        - listitem [ref=f37e13]:
+          - link "Top Artists" [ref=f37e14] [cursor=pointer]:
+            - /url: /artists
+        - listitem [ref=f37e15]:
+          - link "My Avatar" [ref=f37e16] [cursor=pointer]:
+            - /url: /profile
+        - listitem [ref=f37e17]:
+          - link "About" [ref=f37e18] [cursor=pointer]:
+            - /url: /about
+    - checkbox "Account menu" [ref=f37e19]
+    - generic [ref=f37e21]:
+      - button "Login" [ref=f37e22] [cursor=pointer]
+      - button "Register" [ref=f37e23] [cursor=pointer]
+  - main [ref=f37e24]:
+    - generic [ref=f37e25]:
+      - heading "The Wall" [level=2] [ref=f37e26]
+      - paragraph [ref=f37e27]: Click any painted pixel to see who painted it and when.
+      - paragraph [ref=f37e28]: The canvas automatically updates in real-time as you paint on the wall. Select your brush and start painting!
+      - generic [ref=f37e29]:
+        - generic [ref=f37e30]:
+          - heading "Drawing Tools" [level=3] [ref=f37e31]
+          - paragraph [ref=f37e35]: Log in to begin drawing!
+        - generic [ref=f37e36]:
+          - generic [ref=f37e37]: Your browser does not support the canvas element. This is where the shared pixel wall will be rendered.
+          - generic [ref=f37e39]: Loading…
+      - generic [ref=f37e41]:
+        - group [ref=f37e42]:
+          - paragraph [ref=f37e43]: Loading suggestions…
+          - generic [ref=f37e44]:
+            - button "Color Palette Suggestions" [disabled] [ref=f37e45] [cursor=pointer]
+            - paragraph [ref=f37e46]:
+              - text: Colors suggested by
+              - link "TheColorAPI" [ref=f37e47] [cursor=pointer]:
+                - /url: https://www.thecolorapi.com/
+        - button "Save Wall" [ref=f37e48] [cursor=pointer]
+    - generic [ref=f37e49]:
+      - heading "Live Activity" [level=2] [ref=f37e50]
+      - paragraph [ref=f37e51]: 0 people are viewing the wall right now.
+      - list [ref=f37e52]:
+        - listitem [ref=f37e53]: No activity yet — start painting!
+  - contentinfo [ref=f37e54]:
+    - paragraph [ref=f37e55]:
+      - text: Paintwall — a startup project by Caleb D for CS 260.
+      - link "View source on GitHub" [ref=f37e56] [cursor=pointer]:
+        - /url: https://github.com/Caleb-D-Ace/startup
+    - generic [ref=f37e57]:
+      - generic [ref=f37e58]: Light mode
+      - checkbox "Light mode" [ref=f37e59] [cursor=pointer]

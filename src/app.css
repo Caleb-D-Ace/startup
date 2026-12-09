@@ -1036,6 +1036,11 @@ main {
   font-size: 1.5rem;
 }
 
+.stroke-pending-indicator {
+  color: #666666;
+  font-style: italic;
+}
+
 .stroke-save-error {
   color: #c0392b;
   font-weight: bold;

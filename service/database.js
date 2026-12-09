@@ -16,6 +16,13 @@ const userCollection = db.collection('users');
 // Pixel collection: { _id: "x,y", paletteIndex, userID, paintedAt }
 const pixelCollection = db.collection('pixels')
 
+// getPixelsSince() below filters on paintedAt -- without this index it'd be
+// a full collection scan same as getCanvas(). createIndex is a no-op if the
+// index already exists, so calling it unconditionally at startup is safe.
+pixelCollection.createIndex({ paintedAt: 1 }).catch((err) => {
+  console.error('Failed to create paintedAt index:', err);
+});
+
 // --- Users ---
 
 /** @returns {object|null} the user document for this username, or null if none exists */
@@ -79,6 +86,17 @@ async function getCanvas() {
 }
 
 /**
+ * @param {number} timestamp
+ * @returns {object[]} every pixel painted after `timestamp` -- the delta a
+ * client needs after loading a snapshot rendered at that time, instead of
+ * the whole collection. Needs the paintedAt index above to stay cheap as the
+ * collection grows.
+ */
+async function getPixelsSince(timestamp) {
+  return pixelCollection.find({ paintedAt: { $gt: timestamp } }, { projection: { paletteIndex: 1 } }).toArray();
+}
+
+/**
  * Upserts a batch of pixels in one round trip (one bulkWrite, not one
  * network call per cell) -- insert-or-overwrite per cell, since repainting
  * an already-painted cell is normal, expected behavior here.
@@ -122,6 +140,7 @@ module.exports = {
   saveUserAvatar,
   getPixel,
   getCanvas,
+  getPixelsSince,
   addPixels,
   clearCanvas,
   getLeaderboard,

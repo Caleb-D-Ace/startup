@@ -101,4 +101,18 @@ function getLevel(xp) {
   return level;
 }
 
-module.exports = { rasterizeStroke, getLevel };
+// Mirrored from canvasApi.js's paletteIndexToHex, producing {r,g,b} directly
+// instead of a hex string -- what the snapshot PNG renderer (snapshot.js)
+// needs to write raw pixel bytes.
+function paletteIndexToRgb(index) {
+  const r3 = (index >> 5) & 0b111;
+  const g3 = (index >> 2) & 0b111;
+  const b2 = index & 0b11;
+  return {
+    r: Math.round((r3 / 7) * 255),
+    g: Math.round((g3 / 7) * 255),
+    b: Math.round((b2 / 3) * 255),
+  };
+}
+
+module.exports = { rasterizeStroke, getLevel, paletteIndexToRgb };

@@ -4,6 +4,7 @@ const cookieParser = require('cookie-parser');
 const { v4: uuidv4 } = require('uuid');
 const { rasterizeStroke, getLevel } = require('./gameLogic');
 const database = require ('./database');
+const snapshot = require('./snapshot');
 
 const app = express();
 const port = process.argv.length > 2 ? process.argv[2] : 4000;
@@ -177,11 +178,25 @@ function formatPixel(pixel) {
   };
 }
 
-// Current wall pixel state, for initial page load. Public -- anyone can
-// view the wall, logged in or not.
-apiRouter.get('/wall', async (req, res) => {
-  const canvas = await database.getCanvas();
-  res.send(canvasToWallArrays(canvas));
+// Current wall state, for initial page load, as a periodically-refreshed
+// PNG snapshot (see snapshot.js) instead of every painted pixel as JSON --
+// cheap to serve regardless of how large the wall gets, since this is
+// always just the one cached buffer. The timestamp it was rendered at rides
+// along as a header rather than a separate request, so the client can fetch
+// /wall/since/:timestamp next for whatever's painted since. Public -- anyone
+// can view the wall, logged in or not.
+apiRouter.get('/wall/snapshot.png', (req, res) => {
+  const { png, since } = snapshot.getSnapshot();
+  res.set('X-Snapshot-Since', String(since));
+  res.type('png').send(png);
+});
+
+// Pixels painted after `timestamp` -- the delta a client applies on top of
+// the snapshot it just loaded, instead of refetching the whole wall. Public,
+// same as the snapshot itself.
+apiRouter.get('/wall/since/:timestamp', async (req, res) => {
+  const pixels = await database.getPixelsSince(Number(req.params.timestamp));
+  res.send(canvasToWallArrays(pixels));
 });
 
 // Get the currently selected pixel
@@ -238,6 +253,15 @@ apiRouter.get('/leaderboard', async (req, res) => {
   res.send(leaderboard);
 });
 
-app.listen(port, () => {
-  console.log(`Listening on port ${port}`);
-});
+// Snapshot has to exist before the first request can be served, so this
+// awaits one render up front rather than leaving the cache empty until the
+// first periodic refresh fires.
+async function start() {
+  await snapshot.refreshSnapshot();
+  snapshot.startAutoRefresh();
+  app.listen(port, () => {
+    console.log(`Listening on port ${port}`);
+  });
+}
+
+start();

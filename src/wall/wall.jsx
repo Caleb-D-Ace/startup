@@ -3,8 +3,8 @@ import { BrushColorControl, useQuickSwatches } from '../canvas/BrushColorControl
 import { PaintCanvas, drawPixels } from '../canvas/PaintCanvas';
 import {
   clearCanvasStateCache,
-  fetchCanvasState,
-  fromParallelArrays,
+  fetchWallSnapshot,
+  fetchPixelsSince,
   getPendingStrokeCount,
   getPixelOwner,
   subscribe,
@@ -125,7 +125,7 @@ export function Wall() {
   // once the real fetch resolves (see isLoading).
   const pixelsRef = useRef([]);
 
-  // True until the initial fetchCanvasState() below resolves -- shown as a
+  // True until the initial snapshot+delta load below resolves -- shown as a
   // loading overlay over the canvas instead of painting from a stale cached
   // copy (see clearCanvasStateCache in the effect below).
   const [isLoading, setIsLoading] = useState(true);
@@ -141,36 +141,41 @@ export function Wall() {
   // replacement isn't shorter than what's already drawn.
   const [wallResetToken, setWallResetToken] = useState(0);
 
-  // True until the initial fetchCanvasState() below resolves. While it's
+  // True until the initial snapshot+delta load below resolves. While it's
   // in flight, the subscribe effect also replays stroke/clear events into
   // fetchBufferRef so the fetch's eventual merge doesn't drop them.
   const fetchPendingRef = useRef(true);
   const fetchBufferRef = useRef([]);
 
   // Wipes any leftover stale-while-revalidate copy from before every load
-  // started clearing it out, then fetches the real wall and swaps it in.
-  // Merged with fetchBufferRef rather than assigned outright, since a stroke
-  // (including the user's own) can commit and get appended to pixelsRef
-  // while this fetch is still in flight; a plain overwrite here would
-  // silently erase it.
+  // started clearing it out, then loads the real wall and swaps it in: the
+  // server's periodic PNG snapshot first (see snapshot.js), then whatever's
+  // been painted since that snapshot was rendered, laid on top -- a snapshot
+  // pixel repainted since may appear twice, once from each fetch, but the
+  // delta's copy is concatenated after, so it wins on redraw regardless (see
+  // drawPixels). Merged with fetchBufferRef rather than assigned outright,
+  // since a stroke (including the user's own) can commit and get appended to
+  // pixelsRef while this load is still in flight; a plain overwrite here
+  // would silently erase it.
   useEffect(() => {
     let cancelled = false;
     clearCanvasStateCache();
-    fetchCanvasState().then((grid) => {
-      if (cancelled) {
-        return;
-      }
-      let merged = fromParallelArrays(grid);
-      fetchBufferRef.current.forEach((event) => {
-        merged = event.type === 'clear' ? [] : merged.concat(event.pixels);
+    fetchWallSnapshot()
+      .then(({ pixels: basePixels, since }) => fetchPixelsSince(since).then((deltaPixels) => basePixels.concat(deltaPixels)))
+      .then((merged) => {
+        if (cancelled) {
+          return;
+        }
+        fetchBufferRef.current.forEach((event) => {
+          merged = event.type === 'clear' ? [] : merged.concat(event.pixels);
+        });
+        fetchPendingRef.current = false;
+        fetchBufferRef.current = [];
+        pixelsRef.current = merged;
+        setPixelsVersion((v) => v + 1);
+        setWallResetToken((t) => t + 1);
+        setIsLoading(false);
       });
-      fetchPendingRef.current = false;
-      fetchBufferRef.current = [];
-      pixelsRef.current = merged;
-      setPixelsVersion((v) => v + 1);
-      setWallResetToken((t) => t + 1);
-      setIsLoading(false);
-    });
     return () => {
       cancelled = true;
     };
@@ -230,6 +235,11 @@ export function Wall() {
         }
         setPixelsVersion((v) => v + 1);
         setInspectedPixel(null);
+        return;
+      }
+
+      if (event.type === 'pending-count') {
+        setPendingStrokeCount(event.count);
       }
     });
     return unsubscribe;
@@ -257,6 +267,11 @@ export function Wall() {
   // for as long as the problem (and the resulting browser/database drift)
   // actually persists.
   const [strokeSaveError, setStrokeSaveError] = useState(false);
+
+  // How many stroke chunks are still queued/in-flight (see canvasApi.js's
+  // pendingStrokeCount) -- drives the "Saving..." indicator below the
+  // canvas, so the beforeunload warning isn't the only sign a backlog exists.
+  const [pendingStrokeCount, setPendingStrokeCount] = useState(0);
 
   const brush = { shape: brushShape, size: brushSize, density: brushDensity, paletteIndex: brushColor };
 
@@ -479,6 +494,10 @@ export function Wall() {
               <div className="canvas-loading-overlay">
                 <span>Loading&hellip;</span>
               </div>
+            )}
+
+            {pendingStrokeCount > 0 && (
+              <p className="stroke-pending-indicator">Saving&hellip; ({pendingStrokeCount} pending)</p>
             )}
 
             {strokeSaveError && <p className="stroke-save-error">Error: Stroke not saved</p>}
