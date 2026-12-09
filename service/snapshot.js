@@ -4,6 +4,7 @@
 // fetched/applied separately (see getPixelsSince in database.js).
 const { PNG } = require('pngjs');
 const database = require('./database');
+const pixelBuffer = require('./pixelBuffer');
 const { paletteIndexToRgb } = require('./gameLogic');
 
 const CANVAS_WIDTH = 1280;
@@ -43,7 +44,10 @@ function renderPng(pixels) {
  */
 async function refreshSnapshot() {
   const since = Date.now();
-  const pixels = await database.getCanvas();
+  // Merged with the pixel write buffer, not just the DB read -- otherwise a
+  // pixel still sitting unflushed in memory (see pixelBuffer.js) would be
+  // briefly invisible in the next snapshot a reloading client loads.
+  const pixels = pixelBuffer.overlayRecent(await database.getCanvas());
   cachedPng = renderPng(pixels);
   cachedSince = since;
 }

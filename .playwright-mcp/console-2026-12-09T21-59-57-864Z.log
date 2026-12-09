@@ -1,0 +1,2 @@
+[     173ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:5173/node_modules/.vite/deps/react-dom_client.js?v=eaa2d4a3:15805
+[    1138ms] [ERROR] Failed to load resource: net::ERR_INTERNET_DISCONNECTED @ https://www.thecolorapi.com/scheme?hex=000000&mode=complement&count=4:1

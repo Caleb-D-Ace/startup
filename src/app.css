@@ -1036,9 +1036,22 @@ main {
   font-size: 1.5rem;
 }
 
+/* Pinned to the canvas area's own top-right corner (not the page's --
+   .wall-canvas-area is the positioning context, see above) rather than
+   sitting in normal flow, so it can't push the error message or anything
+   else below the canvas down/around as it appears and disappears. */
 .stroke-pending-indicator {
-  color: #666666;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  margin: 0;
+  padding: 0.25rem 0.6rem;
+  background-color: rgba(0, 0, 0, 0.65);
+  color: #ffffff;
   font-style: italic;
+  font-size: 0.85rem;
+  border-radius: 0.25rem;
+  pointer-events: none;
 }
 
 .stroke-save-error {

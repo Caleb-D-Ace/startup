@@ -5,6 +5,8 @@ const { v4: uuidv4 } = require('uuid');
 const { rasterizeStroke, getLevel } = require('./gameLogic');
 const database = require ('./database');
 const snapshot = require('./snapshot');
+const pixelBuffer = require('./pixelBuffer');
+const userCache = require('./userCache');
 
 const app = express();
 const port = process.argv.length > 2 ? process.argv[2] : 4000;
@@ -31,6 +33,7 @@ async function createSession(res, user) {
   const token = uuidv4();
   user.tokens.push(token);
   await database.updateUser(user.username, { tokens: user.tokens });
+  userCache.cacheSession(token, user);
   res.cookie(authCookieName, token, {
     maxAge: 365 * 24 * 60 * 60 * 1000,
     secure: true,
@@ -92,13 +95,22 @@ apiRouter.delete('/auth/logout', async (req, res) => {
     const tokens = user.tokens.filter((t) => t !== token);
     await database.updateUser(user.username, { tokens });
   }
+  // Without this, a revoked token would keep resolving successfully out of
+  // userCache for the rest of the process's lifetime instead of correctly
+  // failing verifyAuth on its very next use.
+  userCache.dropToken(token);
   res.clearCookie(authCookieName);
   res.status(204).end();
 });
 
-// Middleware that rejects requests without a valid auth cookie
+// Middleware that rejects requests without a valid auth cookie. Resolves
+// through userCache rather than a direct database.getUserByToken() read --
+// that read alone was measured at 0.7-1.8s against this project's database,
+// paid on every single protected request; userCache avoids it for any token
+// this process has already seen (see userCache.js).
 const verifyAuth = async (req, res, next) => {
-  const user = await database.getUserByToken(req.cookies[authCookieName]);
+  const token = req.cookies[authCookieName];
+  const user = token ? await userCache.resolveUser(token) : null;
   if (user) {
     req.user = user;
     next();
@@ -192,25 +204,34 @@ apiRouter.get('/wall/snapshot.png', (req, res) => {
 });
 
 // Pixels painted after `timestamp` -- the delta a client applies on top of
-// the snapshot it just loaded, instead of refetching the whole wall. Public,
-// same as the snapshot itself.
+// the snapshot it just loaded, instead of refetching the whole wall. Served
+// straight out of pixelBuffer's in-memory history when possible, so the
+// normal page-load path (since = the latest snapshot's timestamp, at most
+// snapshot.js's refresh interval old) never has to wait on a live Mongo
+// query -- only a `since` older than this process's own uptime falls back
+// to one. Public, same as the snapshot itself.
 apiRouter.get('/wall/since/:timestamp', async (req, res) => {
-  const pixels = await database.getPixelsSince(Number(req.params.timestamp));
+  const since = Number(req.params.timestamp);
+  const fromMemory = pixelBuffer.recentSince(since);
+  const pixels = fromMemory ?? pixelBuffer.overlayRecent(await database.getPixelsSince(since));
   res.send(canvasToWallArrays(pixels));
 });
 
-// Get the currently selected pixel
+// Get the currently selected pixel. Checked against the pending write buffer
+// first (cheap, in-memory) -- a pixel painted in roughly the last
+// FLUSH_INTERVAL_MS isn't durable in Mongo yet (see pixelBuffer.js).
 apiRouter.get('/wall/pixel/:x/:y', async (req, res) => {
   const { x, y } = req.params;
-  const pixel = await database.getPixel(x, y);
+  const pixel = pixelBuffer.get(Number(x), Number(y)) ?? (await database.getPixel(x, y));
   res.json(formatPixel(pixel));
 });
 
 // Submit a stroke. Protected -- painting requires a logged-in identity,
 // which the server derives from the auth token instead of trusting a
-// client-supplied username. Rasterizes, writes into in-memory wall state,
-// adds xp to req.user, and responds with { pixels, username, xp, level } --
-// username is included at the top level (not just per-pixel) so the
+// client-supplied username. Rasterizes, buffers the resulting pixels and
+// xp gain (see pixelBuffer.js/userCache.js) instead of writing them to
+// Mongo on the hot path, and responds with { pixels, username, xp, level }
+// -- username is included at the top level (not just per-pixel) so the
 // response is still meaningful when a stroke rasterizes to zero pixels.
 apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
   const { points, shape, size, density, paletteIndex } = req.body;
@@ -224,17 +245,8 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
   const pixels = cells.map(({ x, y }) => ({ x, y, paletteIndex, username: req.user.username }));
   const dbPixels = pixels.map((pixel) => ({ ...pixel, userID: pixel.username, paintedAt }));
 
-  const xp = (req.user.xp ?? 0) + pixels.length;
-  const lastActive = paintedAt;
-
-  // Independent writes (different collections, no data dependency between
-  // them) -- run them concurrently rather than one after the other, since
-  // this route is the hottest path in the app (a chunk flushes every
-  // ~250ms during an active drag).
-  await Promise.all([
-    database.addPixels(dbPixels),
-    database.updateUser(req.user.username, { xp, lastActive }),
-  ]);
+  pixelBuffer.addPixels(dbPixels);
+  const xp = userCache.addXp(req.user.username, pixels.length, paintedAt);
 
   res.send({ pixels, username: req.user.username, xp, level: getLevel(xp) });
 });
@@ -243,6 +255,7 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
 // button.
 apiRouter.delete('/wall', verifyAuth, async (req, res) => {
   await database.clearCanvas();
+  pixelBuffer.clear(); // otherwise a flush shortly after would resurrect whatever was still buffered
   res.status(204).end();
 });
 
@@ -259,6 +272,8 @@ apiRouter.get('/leaderboard', async (req, res) => {
 async function start() {
   await snapshot.refreshSnapshot();
   snapshot.startAutoRefresh();
+  pixelBuffer.startAutoFlush();
+  userCache.startAutoFlush();
   app.listen(port, () => {
     console.log(`Listening on port ${port}`);
   });
