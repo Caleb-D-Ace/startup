@@ -151,7 +151,7 @@ body:has(#theme-toggle:not(:checked)) input[type="range"]::-moz-range-thumb {
 body:has(#theme-toggle:not(:checked)) .panel,
 body:has(#theme-toggle:not(:checked)) .avatar-icon,
 body:has(#theme-toggle:not(:checked)) .toolbar,
-body:has(#theme-toggle:not(:checked)) .toolbar fieldset,
+body:has(#theme-toggle:not(:checked)) #palette-fieldset,
 body:has(#theme-toggle:not(:checked)) .color-palette-picker,
 body:has(#theme-toggle:not(:checked)) .pixel-inspector,
 body:has(#theme-toggle:not(:checked)) .swatches-popup,

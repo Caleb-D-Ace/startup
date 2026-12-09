@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { BrushColorControl, DEFAULT_BRUSH_COLOR } from '../canvas/BrushColorControl';
+import { BrushColorControl, useQuickSwatches } from '../canvas/BrushColorControl';
 import { PaintCanvas, drawPixels } from '../canvas/PaintCanvas';
 import {
   getCanvasStateCache,
@@ -38,7 +38,8 @@ const ACTIVITY_FEED_LIMIT = 15; // most-recent-first, capped so a long session d
 
 export function Wall() {
   const { username, updateXp } = useAuth();
-  const [brushColor, setBrushColor] = useState(DEFAULT_BRUSH_COLOR);
+  const [quickColors, selectColor] = useQuickSwatches(username);
+  const brushColor = quickColors[0];
   const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH_SIZE);
   const [brushShape, setBrushShape] = useState(DEFAULT_BRUSH_SHAPE);
   const [brushDensity, setBrushDensity] = useState(DEFAULT_AIRBRUSH_DENSITY);
@@ -146,15 +147,30 @@ export function Wall() {
   // replacement isn't shorter than what's already drawn.
   const [wallResetToken, setWallResetToken] = useState(0);
 
+  // True until the initial fetchCanvasState() below resolves. While it's
+  // in flight, the subscribe effect also replays stroke/clear events into
+  // fetchBufferRef so the fetch's eventual merge doesn't drop them.
+  const fetchPendingRef = useRef(true);
+  const fetchBufferRef = useRef([]);
+
   // The cached seed above may be stale or empty -- fetch the real wall
-  // once on mount and swap it in.
+  // once on mount and swap it in. Merged with fetchBufferRef rather than
+  // assigned outright, since a stroke (including the user's own) can
+  // commit and get appended to pixelsRef while this fetch is still in
+  // flight; a plain overwrite here would silently erase it.
   useEffect(() => {
     let cancelled = false;
     fetchCanvasState().then((grid) => {
       if (cancelled) {
         return;
       }
-      pixelsRef.current = gridToPixels(grid);
+      let merged = gridToPixels(grid);
+      fetchBufferRef.current.forEach((event) => {
+        merged = event.type === 'clear' ? [] : merged.concat(event.pixels);
+      });
+      fetchPendingRef.current = false;
+      fetchBufferRef.current = [];
+      pixelsRef.current = merged;
       setPixelsVersion((v) => v + 1);
       setWallResetToken((t) => t + 1);
     });
@@ -187,9 +203,11 @@ export function Wall() {
   useEffect(() => {
     const unsubscribe = subscribe((event) => {
       if (event.type === 'stroke') {
-        event.pixels.forEach(({ x, y, paletteIndex }) => {
-          pixelsRef.current.push({ x, y, paletteIndex });
-        });
+        const pixels = event.pixels.map(({ x, y, paletteIndex }) => ({ x, y, paletteIndex }));
+        pixels.forEach((pixel) => pixelsRef.current.push(pixel));
+        if (fetchPendingRef.current) {
+          fetchBufferRef.current.push({ type: 'stroke', pixels });
+        }
         setPixelsVersion((v) => v + 1);
         return;
       }
@@ -210,6 +228,9 @@ export function Wall() {
 
       if (event.type === 'clear') {
         pixelsRef.current = [];
+        if (fetchPendingRef.current) {
+          fetchBufferRef.current.push({ type: 'clear' });
+        }
         setPixelsVersion((v) => v + 1);
         setInspectedPixel(null);
       }
@@ -224,7 +245,7 @@ export function Wall() {
   // resolves through, so adopting a suggestion is the exact same kind of
   // selection as any other color pick.
   function handleSelectSuggestion(hex) {
-    setBrushColor(hexToPaletteIndex(hex));
+    selectColor(hexToPaletteIndex(hex));
   }
 
   async function handleStrokeChunk(chunk) {
@@ -329,120 +350,131 @@ export function Wall() {
         <p>
           The canvas automatically updates in real-time as you paint on the wall. Select your brush and start painting!
         </p>
-        <div id="canvas-scroll" className="canvas-scroll">
-          <PaintCanvas
-            id="paintwall-canvas"
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
-            pixels={pixelsRef.current}
-            pixelsVersion={pixelsVersion}
-            resetToken={wallResetToken}
-            brush={brush}
-            tool={effectiveTool}
-            onStrokeChunk={handleStrokeChunk}
-            onInspectPixel={handleInspectPixel}
-          >
-            Your browser does not support the canvas element. This is where the shared pixel
-            wall will be rendered.
-          </PaintCanvas>
-        </div>
+        {/* Side by side on wide viewports (toolbar sidebar left of the
+            canvas, see .wall-layout); stacked toolbar-below-canvas below
+            that breakpoint. */}
+        <div className="wall-layout">
+          <div id="toolbar" className="toolbar">
+            <h3>Drawing Tools</h3>
 
-        {inspectedPixel && (
-          <>
-            <div className="bubble-backdrop" onClick={handleCloseInspector}></div>
-            <div className="pixel-inspector" style={{ left: inspectedPixel.clientX + 12, top: inspectedPixel.clientY + 12 }}>
-              <button type="button" className="bubble-close-btn" aria-label="Close" onClick={handleCloseInspector}>
-                &times;
-              </button>
-              {inspectedPixel.owner ? (
-                <p>
-                  Painted by <strong>{inspectedPixel.owner.username}</strong>
-                  <br />
-                  {new Date(inspectedPixel.owner.paintedAt).toLocaleString()}
-                </p>
-              ) : (
-                <p>This pixel hasn&apos;t been painted yet.</p>
-              )}
-            </div>
-          </>
-        )}
+            <div className="toolbar-controls">
+              {username ? (
+                <>
+                  <div id="tool-select" role="group" aria-label="Tool">
+                    <button type="button" id="brush-tool-btn" aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>
+                      Brush
+                    </button>
+                    <button
+                      type="button"
+                      id="selection-tool-btn"
+                      aria-pressed={tool === 'selection'}
+                      onClick={() => setTool('selection')}
+                    >
+                      Selection
+                    </button>
+                  </div>
 
-        <div id="toolbar" className="toolbar">
-          <h3>Drawing Tools</h3>
+                  <div className="field toolbar-push">
+                    <label htmlFor="brush-style">Brush style</label>
+                    <select
+                      id="brush-style"
+                      name="brush-style"
+                      value={brushShape}
+                      onChange={(event) => setBrushShape(event.target.value)}
+                    >
+                      <option value="round">Round</option>
+                      <option value="airbrush">Airbrush</option>
+                      {/* Not implemented yet -- brush.js/PaintCanvas don't support these shapes.
+                      <option value="square">Square</option>
+                      <option value="calligraphy">Calligraphy</option>
+                      */}
+                    </select>
+                  </div>
 
-          <div className="toolbar-controls">
-            {username ? (
-              <>
-                <div id="tool-select" role="group" aria-label="Tool">
-                  <button type="button" id="brush-tool-btn" aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>
-                    Brush
-                  </button>
-                  <button
-                    type="button"
-                    id="selection-tool-btn"
-                    aria-pressed={tool === 'selection'}
-                    onClick={() => setTool('selection')}
-                  >
-                    Selection
-                  </button>
-                </div>
-
-                <div className="field toolbar-push">
-                  <label htmlFor="brush-style">Brush style</label>
-                  <select
-                    id="brush-style"
-                    name="brush-style"
-                    value={brushShape}
-                    onChange={(event) => setBrushShape(event.target.value)}
-                  >
-                    <option value="round">Round</option>
-                    <option value="airbrush">Airbrush</option>
-                    {/* Not implemented yet -- brush.js/PaintCanvas don't support these shapes.
-                    <option value="square">Square</option>
-                    <option value="calligraphy">Calligraphy</option>
-                    */}
-                  </select>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="brush-size">Brush size</label>
-                  <input
-                    type="range"
-                    id="brush-size"
-                    name="brush-size"
-                    min={MIN_BRUSH_SIZE}
-                    max={MAX_BRUSH_SIZE}
-                    value={brushSize}
-                    onChange={(event) => setBrushSize(Number(event.target.value))}
-                  />
-                </div>
-
-                {brushShape === 'airbrush' && (
                   <div className="field">
-                    <label htmlFor="brush-density">Density</label>
+                    <label htmlFor="brush-size">Brush size</label>
                     <input
                       type="range"
-                      id="brush-density"
-                      name="brush-density"
-                      min={MIN_AIRBRUSH_DENSITY}
-                      max={MAX_AIRBRUSH_DENSITY}
-                      step="0.05"
-                      value={brushDensity}
-                      onChange={(event) => setBrushDensity(Number(event.target.value))}
+                      id="brush-size"
+                      name="brush-size"
+                      min={MIN_BRUSH_SIZE}
+                      max={MAX_BRUSH_SIZE}
+                      value={brushSize}
+                      onChange={(event) => setBrushSize(Number(event.target.value))}
                     />
                   </div>
-                )}
 
-                <div className="field">
-                  <label id="color-picker-label">Brush color</label>
-                  <BrushColorControl selectedIndex={brushColor} onSelect={setBrushColor} />
-                </div>
-              </>
-            ) : (
-              <p id="login-to-draw-prompt">Log in to begin drawing!</p>
-            )}
+                  {brushShape === 'airbrush' && (
+                    <div className="field">
+                      <label htmlFor="brush-density">Density</label>
+                      <input
+                        type="range"
+                        id="brush-density"
+                        name="brush-density"
+                        min={MIN_AIRBRUSH_DENSITY}
+                        max={MAX_AIRBRUSH_DENSITY}
+                        step="0.05"
+                        value={brushDensity}
+                        onChange={(event) => setBrushDensity(Number(event.target.value))}
+                      />
+                    </div>
+                  )}
+
+                  <div className="field">
+                    <label id="color-picker-label">Brush color</label>
+                    <BrushColorControl colors={quickColors} onSelect={selectColor} />
+                  </div>
+                </>
+              ) : (
+                <p id="login-to-draw-prompt">Log in to begin drawing!</p>
+              )}
+            </div>
           </div>
 
+          <div className="wall-canvas-area">
+            <div id="canvas-scroll" className="canvas-scroll">
+              <PaintCanvas
+                id="paintwall-canvas"
+                width={CANVAS_WIDTH}
+                height={CANVAS_HEIGHT}
+                pixels={pixelsRef.current}
+                pixelsVersion={pixelsVersion}
+                resetToken={wallResetToken}
+                brush={brush}
+                tool={effectiveTool}
+                onStrokeChunk={handleStrokeChunk}
+                onInspectPixel={handleInspectPixel}
+              >
+                Your browser does not support the canvas element. This is where the shared pixel
+                wall will be rendered.
+              </PaintCanvas>
+            </div>
+
+            {inspectedPixel && (
+              <>
+                <div className="bubble-backdrop" onClick={handleCloseInspector}></div>
+                <div className="pixel-inspector" style={{ left: inspectedPixel.clientX + 12, top: inspectedPixel.clientY + 12 }}>
+                  <button type="button" className="bubble-close-btn" aria-label="Close" onClick={handleCloseInspector}>
+                    &times;
+                  </button>
+                  {inspectedPixel.owner ? (
+                    <p>
+                      Painted by <strong>{inspectedPixel.owner.username}</strong>
+                      <br />
+                      {new Date(inspectedPixel.owner.paintedAt).toLocaleString()}
+                    </p>
+                  ) : (
+                    <p>This pixel hasn&apos;t been painted yet.</p>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Stays below the canvas regardless of viewport width -- not part
+            of the sidebar on wide screens. */}
+        <div className="wall-footer">
           <fieldset id="palette-fieldset">
             {colorSuggestions === 'error' ? (
               <p className="palette-suggestions-status">Couldn&apos;t reach TheColorAPI -- try again in a moment.</p>

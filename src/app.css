@@ -770,7 +770,9 @@ main {
   gap: 0.5rem;
 }
 
-.toolbar fieldset {
+/* ID selector, not .toolbar's descendant -- #palette-fieldset sits in
+   .wall-footer (below the canvas), not inside .toolbar itself. */
+#palette-fieldset {
   margin: 0;
   padding: 1rem;
   border: 1px solid var(--color-border);
@@ -778,6 +780,21 @@ main {
   background-color: var(--color-surface);
 }
 
+/* .wall-footer (not .toolbar) is these buttons' flex-column parent now. */
+.wall-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.wall-footer > button {
+  align-self: flex-start;
+}
+
+/* profile.jsx's avatar toolbar still has a button (Set Avatar) as a direct
+   child -- wall.jsx's own save/clear moved to .wall-footer above, but this
+   one didn't. */
 .toolbar > button {
   align-self: flex-start;
 }
@@ -789,6 +806,39 @@ main {
 @media (min-width: 64rem) {
   #toolbar {
     max-width: 90%;
+  }
+}
+
+/* Wide viewports: toolbar becomes a left-hand sidebar instead of sitting
+   below the canvas -- wide enough that an 18rem sidebar still leaves the
+   canvas (pannable at any width, see .canvas-scroll) a reasonable amount of
+   room. .wall-footer (Save Wall/Clear Canvas/suggestions) stays below the
+   whole row regardless of viewport width. */
+@media (min-width: 75rem) {
+  .wall-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.5rem;
+  }
+
+  #toolbar {
+    flex: 0 0 18rem;
+    max-width: 18rem;
+    margin: 0;
+  }
+
+  .toolbar-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .toolbar-push {
+    margin-left: 0;
+  }
+
+  .wall-canvas-area {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }
 
