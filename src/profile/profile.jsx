@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../AuthContext';
-import { BrushColorControl, DEFAULT_BRUSH_COLOR } from '../canvas/BrushColorControl';
+import { BrushColorControl, useQuickSwatches } from '../canvas/BrushColorControl';
 import { PaintCanvas } from '../canvas/PaintCanvas';
 import { loadAvatar, saveAvatar } from '../canvas/canvasApi';
 import {
@@ -19,7 +19,8 @@ const AVATAR_SIZE = 400;
 
 export function Profile() {
   const { username, notifyAvatarChanged, xp } = useAuth();
-  const [brushColor, setBrushColor] = useState(DEFAULT_BRUSH_COLOR);
+  const [quickColors, selectColor] = useQuickSwatches(username);
+  const brushColor = quickColors[0];
   const [brushSize, setBrushSize] = useState(DEFAULT_BRUSH_SIZE);
   const [brushShape, setBrushShape] = useState(DEFAULT_BRUSH_SHAPE);
   const [brushDensity, setBrushDensity] = useState(DEFAULT_AIRBRUSH_DENSITY);
@@ -202,7 +203,7 @@ export function Profile() {
 
                 <div className="field">
                   <label id="avatar-color-picker-label">Brush color</label>
-                  <BrushColorControl selectedIndex={brushColor} onSelect={setBrushColor} />
+                  <BrushColorControl colors={quickColors} onSelect={selectColor} />
                 </div>
               </div>
 
