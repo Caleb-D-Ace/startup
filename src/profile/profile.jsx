@@ -185,21 +185,20 @@ export function Profile() {
                   />
                 </div>
 
-                {brushShape === 'airbrush' && (
-                  <div className="field">
-                    <label htmlFor="avatar-brush-density">Density</label>
-                    <input
-                      type="range"
-                      id="avatar-brush-density"
-                      name="avatar-brush-density"
-                      min={MIN_AIRBRUSH_DENSITY}
-                      max={MAX_AIRBRUSH_DENSITY}
-                      step="0.05"
-                      value={brushDensity}
-                      onChange={(event) => setBrushDensity(Number(event.target.value))}
-                    />
-                  </div>
-                )}
+                <div className="field">
+                  <label htmlFor="avatar-brush-density">Density</label>
+                  <input
+                    type="range"
+                    id="avatar-brush-density"
+                    name="avatar-brush-density"
+                    min={MIN_AIRBRUSH_DENSITY}
+                    max={MAX_AIRBRUSH_DENSITY}
+                    step="0.05"
+                    value={brushDensity}
+                    disabled={brushShape !== 'airbrush'}
+                    onChange={(event) => setBrushDensity(Number(event.target.value))}
+                  />
+                </div>
 
                 <div className="field">
                   <label id="avatar-color-picker-label">Brush color</label>

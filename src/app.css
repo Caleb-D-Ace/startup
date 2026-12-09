@@ -68,6 +68,11 @@ input[type="range"] {
   background: transparent;
 }
 
+input[type="range"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* ---- Header ---- */
 
 .site-header {
@@ -479,6 +484,19 @@ main {
 
 /* ---- Drawing toolbars (index.html and profile.html) ---- */
 
+/* Two copies of the "Drawing Tools" heading (see wall.jsx), toggled by
+   viewport width same as .nav-label-full/.nav-label-short further down --
+   only one is ever actually in the page at a time. Below the 75rem sidebar
+   tier, .toolbar-heading-narrow (inside #toolbar itself) is what renders,
+   keeping the original below-canvas layout's heading tucked inside the
+   toolbar's own bordered box. .toolbar-heading-wide (above both #toolbar
+   and .wall-colors) only takes over at the sidebar tier, where it's
+   centered to match #canvas-section's other headings -- see that
+   breakpoint below for why. */
+.toolbar-heading-wide {
+  display: none;
+}
+
 .toolbar {
   display: flex;
   flex-direction: column;
@@ -815,30 +833,178 @@ main {
    room. .wall-footer (Save Wall/Clear Canvas/suggestions) stays below the
    whole row regardless of viewport width. */
 @media (min-width: 75rem) {
-  .wall-layout {
-    display: flex;
-    align-items: flex-start;
-    gap: 1.5rem;
+  /* Swap which "Drawing Tools" copy is visible -- see the two
+     .toolbar-heading-* rules above. Centered (unlike the narrow copy,
+     which just takes the plain left-aligned h3 default) to match
+     #canvas-section's other headings, since this copy's panel is only
+     about as wide as the text itself now that #toolbar shrink-wraps to
+     its (right-aligned) controls -- left-aligned, the leftover space
+     would all land awkwardly on one side. */
+  .toolbar-heading-narrow {
+    display: none;
   }
 
+  .toolbar-heading-wide {
+    display: block;
+    margin: 0 0 0.75rem;
+    text-align: center;
+  }
+
+  /* No align-items:flex-start -- default stretch instead, so #toolbar and
+     .wall-colors take on the row's full height (the canvas's), giving the
+     slider pair real room to grow into. gap:0 plus each section's own
+     border is what makes the three read as one bordered window instead of
+     three separate floating boxes. */
+  .wall-layout {
+    display: flex;
+    gap: 0;
+  }
+
+  /* #toolbar and .wall-colors still do the actual flex-row side-by-side
+     layout (see .wall-tools-row below) -- this just stacks the heading
+     above that row and keeps the whole pair from growing into the canvas's
+     space the way an unconstrained flex child would. */
+  .wall-tools-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+  }
+
+  .wall-tools-row {
+    display: flex;
+    flex: 1 1 auto;
+  }
+
+  /* Shrink-wrapped to its (right-aligned) content's actual width rather
+     than a fixed 18rem -- now that the controls inside hug the right edge
+     (see #tool-select/.toolbar-push/.slider-pair below), a fixed-width box
+     would just be mostly dead space on the left. */
   #toolbar {
-    flex: 0 0 18rem;
-    max-width: 18rem;
+    flex: 0 0 auto;
     margin: 0;
+    border-right: none;
   }
 
   .toolbar-controls {
+    flex: 1 1 auto;
     flex-direction: column;
     align-items: stretch;
   }
 
+  /* Shrink-wraps the whole field (label + dropdown) and moves it to the
+     right instead of stretching across the full sidebar -- same
+     right-edge alignment as #tool-select and .slider-pair. */
   .toolbar-push {
     margin-left: 0;
+    align-self: flex-end;
+  }
+
+  /* Vertical instead of side-by-side. A single-column grid rather than a
+     flex column: a grid column track sizes to its widest cell automatically
+     (max-content), and items stretch to fill that track by default -- so
+     both buttons end up the same width, capped at whatever the longer
+     label ("Selection") actually needs, not stretched to the sidebar's
+     full width. align-self:flex-end (matching .slider-pair's own
+     align-self) keeps it right-edge-aligned with the sliders below it,
+     instead of the default stretch spanning the sidebar's full width. */
+  #tool-select {
+    display: grid;
+    grid-template-columns: max-content;
+    align-self: flex-end;
   }
 
   .wall-canvas-area {
     flex: 1 1 auto;
     min-width: 0;
+  }
+
+  /* #paintwall-canvas's own margin:0 auto (see the canvas rules further
+     down) centers it whenever .canvas-scroll is wider than its native
+     1280px -- exactly what happens here now that #toolbar shrink-wraps
+     instead of holding a fixed 18rem, freeing up extra width for this
+     area to grow into. Centered, that extra width splits evenly onto both
+     sides and reopens a gap between .wall-colors and the canvas, breaking
+     the touching "one window" look. Flush left instead, so any leftover
+     width lands only on the canvas's far side, away from the sidebar. */
+  #paintwall-canvas {
+    margin: 0;
+  }
+
+  /* Shrink-wrapped to the longest option's text (a native <select>'s
+     intrinsic width already accounts for all its options, not just
+     whichever is currently chosen) instead of stretching to the sidebar's
+     full width. min-width:0 is still needed -- flex items default to
+     min-width:auto, which otherwise refuses to shrink below the content
+     size and is what let this overflow past the sidebar's edge.
+     align-self:flex-end lines its right edge up with #tool-select and
+     .slider-pair above/below it, instead of sitting flush left. */
+  #brush-style {
+    align-self: flex-end;
+    min-width: 0;
+  }
+
+  /* Size and density side by side, each filling whatever vertical room is
+     left in #toolbar below the controls above them. align-self:flex-end
+     overrides .toolbar-controls' own stretch so the pair shrinks to its
+     actual (narrow) width instead of spreading across the full sidebar --
+     keeping it tucked against the right edge, closer to the canvas/colors
+     and less of a reach from there. */
+  .slider-pair {
+    display: flex;
+    flex: 1 1 auto;
+    align-self: flex-end;
+    gap: 1rem;
+  }
+
+  .slider-pair .field {
+    align-items: center;
+    flex: 1 1 auto;
+  }
+
+  /* Rotating the slider itself via writing-mode (not a width/height swap
+     alone) is what reorients its native track/thumb rendering. The
+     :has(#theme-toggle) wrapper matches y2k.css's own specificity (its
+     rule also keys off a :has() clause) -- without it, y2k.css's
+     unconditional 1.4rem height for horizontal sliders would win and these
+     would stay pinned to their horizontal size. */
+  body:has(#theme-toggle) #brush-size,
+  body:has(#theme-toggle) #brush-density {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 1.4rem;
+    height: auto;
+    flex: 1 1 auto;
+  }
+
+  /* Pulled out of #toolbar into its own column between it and the canvas
+     (see wall.jsx) -- same border/background treatment as #toolbar so the
+     two read as sections of one window, not two unrelated boxes. */
+  .wall-colors {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--color-border);
+    border-left: none;
+    background-color: var(--color-bg);
+  }
+
+  .wall-colors .quick-swatch-row {
+    flex-direction: column;
+  }
+
+  /* Bigger hit targets now that they're not competing for space in a
+     horizontal row. */
+  .wall-colors .swatch {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .wall-colors .swatch-selected {
+    width: 3.25rem;
+    height: 3.25rem;
   }
 }
 
@@ -1109,7 +1275,7 @@ td {
     display: none;
   }
 
-  #toolbar h3 {
+  .toolbar-heading {
     display: none;
   }
 

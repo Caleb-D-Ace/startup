@@ -146,6 +146,31 @@ body:has(#theme-toggle:not(:checked)) input[type="range"]::-moz-range-thumb {
   border-radius: 2px;
 }
 
+/* #brush-size/#brush-density rotate to vertical at the same breakpoint
+   app.css gives them a vertical writing-mode (see its own comment) -- track
+   width is widened to match the thumb's 1.1rem exactly, so the thumb needs
+   no centering offset in either axis (the horizontal layout's
+   margin-top:-0.4rem hack above doesn't apply here; it'd miscenter a
+   now-vertical thumb). */
+@media (min-width: 75rem) {
+  body:has(#theme-toggle:not(:checked)) #brush-size::-webkit-slider-runnable-track,
+  body:has(#theme-toggle:not(:checked)) #brush-density::-webkit-slider-runnable-track {
+    width: 1.1rem;
+    height: 100%;
+  }
+
+  body:has(#theme-toggle:not(:checked)) #brush-size::-webkit-slider-thumb,
+  body:has(#theme-toggle:not(:checked)) #brush-density::-webkit-slider-thumb {
+    margin-top: 0;
+  }
+
+  body:has(#theme-toggle:not(:checked)) #brush-size::-moz-range-track,
+  body:has(#theme-toggle:not(:checked)) #brush-density::-moz-range-track {
+    width: 1.1rem;
+    height: 100%;
+  }
+}
+
 /* ---- Thicken 1px hairline borders to bold 2px black across the board ---- */
 
 body:has(#theme-toggle:not(:checked)) .panel,

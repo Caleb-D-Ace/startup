@@ -163,7 +163,7 @@ export function BrushColorControl({ colors, onSelect }) {
 
         <div className="bubble-trigger-wrap">
           <button type="button" className="custom-color-btn" onClick={() => setCustomPickerOpen(true)}>
-            Custom color&hellip;
+            Custom<br />color&hellip;
           </button>
 
           {customPickerOpen && (

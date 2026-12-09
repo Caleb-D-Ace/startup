@@ -354,79 +354,94 @@ export function Wall() {
             canvas, see .wall-layout); stacked toolbar-below-canvas below
             that breakpoint. */}
         <div className="wall-layout">
-          <div id="toolbar" className="toolbar">
-            <h3>Drawing Tools</h3>
+          <div className="wall-tools-panel">
+            {/* Shown only on wide/sidebar viewports -- see .toolbar-heading-wide
+                in app.css. Below that breakpoint, #toolbar's own copy further
+                down (.toolbar-heading-narrow) takes over instead, keeping the
+                original below-canvas layout's heading tucked inside the
+                toolbar's own bordered box rather than floating above both it
+                and the separate .wall-colors row. */}
+            <h3 className="toolbar-heading toolbar-heading-wide">Drawing Tools</h3>
 
-            <div className="toolbar-controls">
-              {username ? (
-                <>
-                  <div id="tool-select" role="group" aria-label="Tool">
-                    <button type="button" id="brush-tool-btn" aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>
-                      Brush
-                    </button>
-                    <button
-                      type="button"
-                      id="selection-tool-btn"
-                      aria-pressed={tool === 'selection'}
-                      onClick={() => setTool('selection')}
-                    >
-                      Selection
-                    </button>
-                  </div>
+            <div className="wall-tools-row">
+              <div id="toolbar" className="toolbar">
+                <h3 className="toolbar-heading toolbar-heading-narrow">Drawing Tools</h3>
 
-                  <div className="field toolbar-push">
-                    <label htmlFor="brush-style">Brush style</label>
-                    <select
-                      id="brush-style"
-                      name="brush-style"
-                      value={brushShape}
-                      onChange={(event) => setBrushShape(event.target.value)}
-                    >
-                      <option value="round">Round</option>
-                      <option value="airbrush">Airbrush</option>
-                      {/* Not implemented yet -- brush.js/PaintCanvas don't support these shapes.
-                      <option value="square">Square</option>
-                      <option value="calligraphy">Calligraphy</option>
-                      */}
-                    </select>
-                  </div>
+                <div className="toolbar-controls">
+                  {username ? (
+                    <>
+                      <div id="tool-select" role="group" aria-label="Tool">
+                        <button type="button" id="brush-tool-btn" aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>
+                          Brush
+                        </button>
+                        <button
+                          type="button"
+                          id="selection-tool-btn"
+                          aria-pressed={tool === 'selection'}
+                          onClick={() => setTool('selection')}
+                        >
+                          Selection
+                        </button>
+                      </div>
 
-                  <div className="field">
-                    <label htmlFor="brush-size">Brush size</label>
-                    <input
-                      type="range"
-                      id="brush-size"
-                      name="brush-size"
-                      min={MIN_BRUSH_SIZE}
-                      max={MAX_BRUSH_SIZE}
-                      value={brushSize}
-                      onChange={(event) => setBrushSize(Number(event.target.value))}
-                    />
-                  </div>
+                      <div className="field toolbar-push">
+                        <label htmlFor="brush-style">Brush style</label>
+                        <select
+                          id="brush-style"
+                          name="brush-style"
+                          value={brushShape}
+                          onChange={(event) => setBrushShape(event.target.value)}
+                        >
+                          <option value="round">Round</option>
+                          <option value="airbrush">Airbrush</option>
+                          {/* Not implemented yet -- brush.js/PaintCanvas don't support these shapes.
+                          <option value="square">Square</option>
+                          <option value="calligraphy">Calligraphy</option>
+                          */}
+                        </select>
+                      </div>
 
-                  {brushShape === 'airbrush' && (
-                    <div className="field">
-                      <label htmlFor="brush-density">Density</label>
-                      <input
-                        type="range"
-                        id="brush-density"
-                        name="brush-density"
-                        min={MIN_AIRBRUSH_DENSITY}
-                        max={MAX_AIRBRUSH_DENSITY}
-                        step="0.05"
-                        value={brushDensity}
-                        onChange={(event) => setBrushDensity(Number(event.target.value))}
-                      />
-                    </div>
+                      <div className="slider-pair">
+                        <div className="field">
+                          <label htmlFor="brush-size">Brush size</label>
+                          <input
+                            type="range"
+                            id="brush-size"
+                            name="brush-size"
+                            min={MIN_BRUSH_SIZE}
+                            max={MAX_BRUSH_SIZE}
+                            value={brushSize}
+                            onChange={(event) => setBrushSize(Number(event.target.value))}
+                          />
+                        </div>
+
+                        <div className="field">
+                          <label htmlFor="brush-density">Density</label>
+                          <input
+                            type="range"
+                            id="brush-density"
+                            name="brush-density"
+                            min={MIN_AIRBRUSH_DENSITY}
+                            max={MAX_AIRBRUSH_DENSITY}
+                            step="0.05"
+                            value={brushDensity}
+                            disabled={brushShape !== 'airbrush'}
+                            onChange={(event) => setBrushDensity(Number(event.target.value))}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <p id="login-to-draw-prompt">Log in to begin drawing!</p>
                   )}
+                </div>
+              </div>
 
-                  <div className="field">
-                    <label id="color-picker-label">Brush color</label>
-                    <BrushColorControl colors={quickColors} onSelect={selectColor} />
-                  </div>
-                </>
-              ) : (
-                <p id="login-to-draw-prompt">Log in to begin drawing!</p>
+              {username && (
+                <div className="wall-colors">
+                  <label id="color-picker-label">Brush color</label>
+                  <BrushColorControl colors={quickColors} onSelect={selectColor} />
+                </div>
               )}
             </div>
           </div>
