@@ -5,6 +5,7 @@ import {
   clearCanvasStateCache,
   fetchCanvasState,
   fromParallelArrays,
+  getPendingStrokeCount,
   getPixelOwner,
   subscribe,
   submitStroke,
@@ -232,6 +233,22 @@ export function Wall() {
       }
     });
     return unsubscribe;
+  }, []);
+
+  // Stroke chunks are submitted one at a time (see canvasApi.js's
+  // pendingSubmission) -- a long enough drag, or slow enough server, can
+  // build up a backlog of chunks still waiting their turn. That backlog only
+  // lives in memory, so reloading mid-backlog would otherwise silently throw
+  // it away. Warn before that happens rather than let it vanish unnoticed.
+  useEffect(() => {
+    function handleBeforeUnload(event) {
+      if (getPendingStrokeCount() > 0) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
   // True once a chunk has failed to save after all retries -- surfaced

@@ -147,11 +147,25 @@ async function submitStrokeWithRetry(stroke) {
   }
 }
 
+// Count of strokes handed to submitStroke that haven't settled yet (still
+// waiting their turn in the chain above, or actually in flight) -- exposed
+// so a beforeunload handler (see wall.jsx) can warn before the backlog this
+// serialization can build up gets silently abandoned by a reload.
+let pendingStrokeCount = 0;
+
+export function getPendingStrokeCount() {
+  return pendingStrokeCount;
+}
+
 export function submitStroke(stroke) {
+  pendingStrokeCount += 1;
   const result = pendingSubmission.then(() => submitStrokeWithRetry(stroke));
   // Swallowed here so one failed submission doesn't break the chain for
   // whatever's queued after it -- the caller still sees the real rejection.
   pendingSubmission = result.catch(() => {});
+  result.finally(() => {
+    pendingStrokeCount -= 1;
+  });
   return result;
 }
 
@@ -160,6 +174,11 @@ async function submitStrokeNow(stroke) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(stroke),
+    // Lets an already-dispatched request actually finish server-side even if
+    // the page unloads mid-request, instead of the browser just cancelling
+    // it -- doesn't help a chunk still waiting its turn in pendingSubmission,
+    // only one that's already past that point (see getPendingStrokeCount).
+    keepalive: true,
   });
   if (!response.ok) {
     throw new Error(`Stroke submission failed: ${response.status} ${response.statusText}`);

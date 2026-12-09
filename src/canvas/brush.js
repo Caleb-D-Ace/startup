@@ -3,8 +3,15 @@
 // (canonical persistence) so the two can never disagree about which pixels
 // a given stroke actually touches.
 
-export const CHUNK_DISTANCE_PX = 28; // "n" -- flush a chunk after the path travels this far
-export const CHUNK_TIME_MS = 250; // ...or after this much time, whichever comes first
+// Submissions are serialized one-at-a-time app-wide (see canvasApi.js's
+// pendingSubmission), so a chunk cadence much faster than round-trip latency
+// to the server just builds an ever-growing backlog during a long drag --
+// everything in it is in-memory only and vanishes if the page unloads before
+// its turn comes up. Coarser than the original 28px/250ms trades a little
+// responsiveness (how fresh xp/other-viewer updates are) for meaningfully
+// fewer round trips per second of drawing.
+export const CHUNK_DISTANCE_PX = 60; // "n" -- flush a chunk after the path travels this far
+export const CHUNK_TIME_MS = 600; // ...or after this much time, whichever comes first
 
 // Brush radius bounds, in pixels. MIN keeps a dab from shrinking to
 // single-pixel precision (so painting over one specific pixel of someone
