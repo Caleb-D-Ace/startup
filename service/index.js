@@ -7,6 +7,7 @@ const database = require ('./database');
 const snapshot = require('./snapshot');
 const pixelBuffer = require('./pixelBuffer');
 const userCache = require('./userCache');
+const liveUpdates = require('./liveUpdates');
 const { WebSocketServer } = require('ws');
 
 const app = express();
@@ -249,6 +250,8 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
   pixelBuffer.addPixels(dbPixels);
   const xp = userCache.addXp(req.user.username, pixels.length, paintedAt);
 
+  liveUpdates.broadcast({ type: 'stroke', pixels, username: req.user.username });
+
   res.send({ pixels, username: req.user.username, xp, level: getLevel(xp) });
 });
 
@@ -257,6 +260,7 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
 apiRouter.delete('/wall', verifyAuth, async (req, res) => {
   await database.clearCanvas();
   pixelBuffer.clear(); // otherwise a flush shortly after would resurrect whatever was still buffered
+  liveUpdates.broadcast({ type: 'clear' });
   res.status(204).end();
 });
 
@@ -286,11 +290,11 @@ async function start() {
   const wss = new WebSocketServer({ server: httpServer });
   wss.on('connection', (socket) => {
     console.log('WebSocket client connected');
+    liveUpdates.addClient(socket);
     socket.on('close', () => {
       console.log('WebSocket client disconnected');
     });
   });
-
 }
 
 start();
