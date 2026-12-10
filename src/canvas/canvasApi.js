@@ -68,6 +68,38 @@ function notify(event) {
   subscribers.forEach((callback) => callback(event));
 }
 
+// Live push from the server (see service/liveUpdates.js) -- reconnects with
+// exponential backoff (capped) instead of giving up after a dropped
+// connection or a server restart. wss:// over https, matching whatever
+// scheme the page itself was loaded with instead of hardcoding one.
+const WS_RECONNECT_BASE_DELAY_MS = 1000;
+const WS_RECONNECT_MAX_DELAY_MS = 30000;
+let wsReconnectAttempt = 0;
+
+function connectLiveUpdates() {
+  const protocol = location.protocol === "https:" ? "wss" : "ws";
+  const socket = new WebSocket(`${protocol}://${location.host}`);
+
+  socket.onopen = () => {
+    wsReconnectAttempt = 0;
+  };
+
+  socket.onmessage = (event) => {
+    // TODO: bridge into notify() once the message shape is wired up (next step).
+    console.log("Live update received:", event.data);
+  };
+
+  // A connection error is always followed by a close event, so reconnecting
+  // here alone covers both a clean close and an errored-out one.
+  socket.onclose = () => {
+    const delay = Math.min(WS_RECONNECT_BASE_DELAY_MS * 2 ** wsReconnectAttempt, WS_RECONNECT_MAX_DELAY_MS);
+    wsReconnectAttempt++;
+    setTimeout(connectLiveUpdates, delay);
+  };
+}
+
+connectLiveUpdates();
+
 // Used to hold a stale-while-revalidate copy of the whole wall state, so the
 // wall could paint instantly on mount instead of waiting on a fetch. Dropped:
 // that copy only ever grows (every pixel ever painted, never pruned -- it's
