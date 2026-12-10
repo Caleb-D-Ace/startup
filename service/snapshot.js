@@ -58,21 +58,30 @@ function encodePng() {
 }
 
 /**
- * One-time full load from Mongo, at startup only. `since` is captured
- * *before* the query runs, not after -- a pixel painted while getCanvas() is
- * mid-scan then has paintedAt > since either way, so it's safely re-applied
- * by a later incremental refresh even if it also landed in this load (a
- * redundant repaint, not a correctness problem). Capturing `since` after the
- * query would risk the opposite: a pixel landing in neither this load nor
- * any future refresh.
+ * One-time full load from Mongo, at startup only. Streamed from a cursor,
+ * not materialized into one big array/Map first -- the whole wall can be
+ * hundreds of thousands of documents, and loading all of them as JS objects
+ * simultaneously (on top of the Map overlayRecent used to build) was enough
+ * on its own to exhaust a memory-constrained production box, independent of
+ * the periodic-refresh churn the rest of this module already fixed. No
+ * overlay with pixelBuffer's in-memory writes is needed here (unlike the old
+ * version) -- this runs before app.listen(), so nothing has had a chance to
+ * paint anything into that buffer yet.
+ *
+ * `since` is captured *before* the query runs, not after -- a pixel painted
+ * while the cursor is mid-scan then has paintedAt > since either way, so
+ * it's safely re-applied by a later incremental refresh even if it also
+ * landed in this load (a redundant repaint, not a correctness problem).
+ * Capturing `since` after the query would risk the opposite: a pixel
+ * landing in neither this load nor any future refresh.
  */
 async function loadSnapshot() {
   pixelData = blankPixelData();
   const since = Date.now();
-  // Merged with the pixel write buffer, not just the DB read -- otherwise a
-  // pixel still sitting unflushed in memory (see pixelBuffer.js) would be
-  // briefly invisible in the snapshot a reloading client loads.
-  applyPixels(pixelBuffer.overlayRecent(await database.getCanvas()));
+  for await (const pixel of database.getCanvasCursor()) {
+    const [x, y] = pixel._id.split(',').map(Number);
+    paintPixel(x, y, pixel.paletteIndex);
+  }
   cachedPng = encodePng();
   cachedSince = since;
 }

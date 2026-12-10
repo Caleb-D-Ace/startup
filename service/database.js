@@ -76,13 +76,16 @@ async function getPixel(x, y) {
 }
 
 /**
- * @returns {object[]} every currently-painted pixel, trimmed to just what
- * the initial wall load actually uses (_id, paletteIndex) -- userID/paintedAt
- * aren't needed here; getPixel() below still returns the full document for
- * the per-pixel inspector.
+ * @returns {Cursor} every currently-painted pixel, trimmed to just what the
+ * startup load actually uses (_id, paletteIndex) -- userID/paintedAt aren't
+ * needed here; getPixel() below still returns the full document for the
+ * per-pixel inspector. Returns the cursor itself, not an array -- the whole
+ * wall can be hundreds of thousands of documents, and the one caller of this
+ * (snapshot.js's startup load) streams through them one batch at a time
+ * instead of holding the entire wall in memory at once just to render it.
  */
-async function getCanvas() {
-  return pixelCollection.find({}, { projection: { paletteIndex: 1 } }).toArray();
+function getCanvasCursor() {
+  return pixelCollection.find({}, { projection: { paletteIndex: 1 } });
 }
 
 /**
@@ -139,7 +142,7 @@ module.exports = {
   getUserAvatar,
   saveUserAvatar,
   getPixel,
-  getCanvas,
+  getCanvasCursor,
   getPixelsSince,
   addPixels,
   clearCanvas,
