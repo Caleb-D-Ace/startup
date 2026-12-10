@@ -11,15 +11,26 @@ const CANVAS_WIDTH = 1280;
 const CANVAS_HEIGHT = 720;
 const REFRESH_INTERVAL_MS = 30 * 1000;
 
-// Raw RGBA pixel buffer, held for the server's whole lifetime and painted
-// into directly as pixels arrive -- NOT rebuilt from the full wall on every
-// refresh. The old version re-ran database.getCanvas() (every painted pixel,
-// ever) and re-rendered the entire PNG from scratch every 30s regardless of
-// how many pixels had actually changed -- fine on a small wall, but on a
-// memory-constrained production box this repeated full-wall materialization
-// was the dominant cause of an out-of-memory crash loop once the wall grew
-// large. Now a refresh only touches whatever's new since the last one.
+// Palette already uses the full 0-255 range, so there's no spare byte value
+// left to mean "nothing painted here" -- needs 2 bytes/pixel so an explicit
+// out-of-range sentinel fits.
+const UNPAINTED = 0xffff;
+
+// Two buffers, held for the server's whole lifetime and painted into
+// directly as pixels arrive -- never rebuilt from the full wall on every
+// refresh (that repeated full-wall materialization, streaming hundreds of
+// thousands of individual Mongo documents on every refresh and again at
+// every boot, was the actual cause of the production OOM crash loop).
+//
+// - pixelData: RGBA, what gets PNG-encoded for GET /wall/snapshot.png.
+// - paletteData: 2 bytes/pixel (palette index, or UNPAINTED), what gets
+//   persisted to Mongo as a single packed document (see database.js's
+//   canvas collection) -- a durability cache of current render state, not a
+//   second source of truth. The pixel-by-pixel attribution collection
+//   remains the real historical record; this is purely so a restart doesn't
+//   have to rebuild from hundreds of thousands of tiny documents again.
 let pixelData = null;
+let paletteData = null;
 let cachedPng = null;
 let cachedSince = 0;
 
@@ -31,13 +42,25 @@ function blankPixelData() {
   return Buffer.alloc(CANVAS_WIDTH * CANVAS_HEIGHT * 4);
 }
 
-function paintPixel(x, y, paletteIndex) {
+function blankPaletteData() {
+  return Buffer.alloc(CANVAS_WIDTH * CANVAS_HEIGHT * 2).fill(0xff); // every 2 bytes 0xff -> reads as UNPAINTED
+}
+
+// Takes a flat pixel index (y * CANVAS_WIDTH + x) rather than (x, y) so
+// loadSnapshot can paint directly off the persisted buffer's own layout
+// without re-deriving x/y it doesn't otherwise need.
+function paintPixelAt(index, paletteIndex) {
+  paletteData.writeUInt16LE(paletteIndex, index << 1);
   const { r, g, b } = paletteIndexToRgb(paletteIndex);
-  const offset = (CANVAS_WIDTH * y + x) << 2;
+  const offset = index << 2;
   pixelData[offset] = r;
   pixelData[offset + 1] = g;
   pixelData[offset + 2] = b;
   pixelData[offset + 3] = 255;
+}
+
+function paintPixel(x, y, paletteIndex) {
+  paintPixelAt(CANVAS_WIDTH * y + x, paletteIndex);
 }
 
 function applyPixels(pixels) {
@@ -58,29 +81,37 @@ function encodePng() {
 }
 
 /**
- * One-time full load from Mongo, at startup only. Streamed from a cursor,
- * not materialized into one big array/Map first -- the whole wall can be
- * hundreds of thousands of documents, and loading all of them as JS objects
- * simultaneously (on top of the Map overlayRecent used to build) was enough
- * on its own to exhaust a memory-constrained production box, independent of
- * the periodic-refresh churn the rest of this module already fixed. No
- * overlay with pixelBuffer's in-memory writes is needed here (unlike the old
- * version) -- this runs before app.listen(), so nothing has had a chance to
- * paint anything into that buffer yet.
+ * One-time full load, at startup only. Reads the single packed canvas
+ * document instead of streaming the attribution collection's hundreds of
+ * thousands of individual pixel documents -- that streaming was already an
+ * improvement over the original full-array-and-Map version, but even just
+ * iterating that many small Mongo documents turned out to cost several
+ * hundred MB of driver-internal memory on its own, measured directly against
+ * production. A single ~1.8MB document sidesteps that entirely.
  *
- * `since` is captured *before* the query runs, not after -- a pixel painted
- * while the cursor is mid-scan then has paintedAt > since either way, so
- * it's safely re-applied by a later incremental refresh even if it also
- * landed in this load (a redundant repaint, not a correctness problem).
- * Capturing `since` after the query would risk the opposite: a pixel
- * landing in neither this load nor any future refresh.
+ * `blob` can be null on a brand-new install (or right after a manual/direct
+ * DB clear, before anything has triggered clearSnapshot()) -- treated the
+ * same as a freshly-blanked wall.
+ *
+ * `since` is captured *before* the read, not after -- a pixel painted while
+ * it's in flight then has paintedAt > since either way, so it's safely
+ * re-applied by a later incremental refresh even if it also landed in this
+ * load (a redundant repaint, not a correctness problem). Capturing `since`
+ * after would risk the opposite: a pixel landing in neither this load nor
+ * any future refresh.
  */
 async function loadSnapshot() {
   pixelData = blankPixelData();
+  paletteData = blankPaletteData();
   const since = Date.now();
-  for await (const pixel of database.getCanvasCursor()) {
-    const [x, y] = pixel._id.split(',').map(Number);
-    paintPixel(x, y, pixel.paletteIndex);
+  const blob = await database.getCanvasBlob();
+  if (blob) {
+    for (let i = 0; i < CANVAS_WIDTH * CANVAS_HEIGHT; i++) {
+      const paletteIndex = blob.readUInt16LE(i << 1);
+      if (paletteIndex !== UNPAINTED) {
+        paintPixelAt(i, paletteIndex);
+      }
+    }
   }
   cachedPng = encodePng();
   cachedSince = since;
@@ -89,7 +120,11 @@ async function loadSnapshot() {
 /**
  * Incremental refresh -- paints in only what's changed since the last
  * refresh (pulled from pixelBuffer's in-memory history, same reasoning as
- * loadSnapshot's `since` ordering above), instead of touching Mongo at all.
+ * loadSnapshot's `since` ordering above), instead of touching Mongo to read
+ * anything. Also persists the current buffer back to the canvas document on
+ * every cycle (not just when something changed -- simpler than tracking a
+ * dirty flag, and a ~1.8MB write every 30s is trivial), so a restart always
+ * has a recent copy to load instead of starting blank.
  */
 async function refreshSnapshot() {
   const since = Date.now();
@@ -104,6 +139,10 @@ async function refreshSnapshot() {
   applyPixels(pixels);
   cachedPng = encodePng();
   cachedSince = since;
+  // Fire-and-forget: a failed persist just means the next cycle (30s later)
+  // retries with the current, even-newer buffer -- no need to queue/retry
+  // this specific attempt the way pixelBuffer's per-pixel flush does.
+  database.saveCanvasBlob(paletteData).catch((err) => console.error('Canvas blob persist failed:', err));
 }
 
 /** @returns {{png: Buffer|null, since: number}} */
@@ -111,14 +150,16 @@ function getSnapshot() {
   return { png: cachedPng, since: cachedSince };
 }
 
-// Wall was wiped -- blank the persistent buffer immediately rather than
+// Wall was wiped -- blank the persistent buffers immediately rather than
 // waiting up to REFRESH_INTERVAL_MS for the next incremental refresh to
-// (not) notice. clearCanvas() is a DB-level wipe, so there's nothing for a
-// pixelBuffer-driven incremental refresh to naturally pick up on its own.
-function clearSnapshot() {
+// (not) notice, and persist that blank state right away rather than
+// relying on the next periodic persist.
+async function clearSnapshot() {
   pixelData.fill(0);
+  paletteData.fill(0xff);
   cachedPng = encodePng();
   cachedSince = Date.now();
+  await database.saveCanvasBlob(paletteData);
 }
 
 function startAutoRefresh() {

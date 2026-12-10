@@ -13,8 +13,18 @@ const client = new MongoClient(url, {
 const db = client.db('paintwall');
 // User collection: { username, password, tokens, xp, lastActive, profile }
 const userCollection = db.collection('users');
-// Pixel collection: { _id: "x,y", paletteIndex, userID, paintedAt }
+// Pixel collection: { _id: "x,y", paletteIndex, userID, paintedAt } -- the
+// permanent attribution record (who painted this cell, and when). Only ever
+// read one document at a time (the per-pixel inspector), never in bulk, so
+// this was never the thing that crashed the server.
 const pixelCollection = db.collection('pixels')
+// Canvas collection: a single document { _id: 'wall', data: Binary } holding
+// the *whole* wall as one packed buffer -- a cache of current render state,
+// not a second source of truth (the pixel collection above remains the real
+// historical record). This is what startup loads instead of streaming
+// hundreds of thousands of individual pixel documents.
+const canvasCollection = db.collection('canvas');
+const CANVAS_DOC_ID = 'wall';
 
 // getPixelsSince() below filters on paintedAt -- without this index it'd be
 // a full collection scan same as getCanvas(). createIndex is a no-op if the
@@ -76,16 +86,24 @@ async function getPixel(x, y) {
 }
 
 /**
- * @returns {Cursor} every currently-painted pixel, trimmed to just what the
- * startup load actually uses (_id, paletteIndex) -- userID/paintedAt aren't
- * needed here; getPixel() below still returns the full document for the
- * per-pixel inspector. Returns the cursor itself, not an array -- the whole
- * wall can be hundreds of thousands of documents, and the one caller of this
- * (snapshot.js's startup load) streams through them one batch at a time
- * instead of holding the entire wall in memory at once just to render it.
+ * @returns {Buffer|null} the persisted packed canvas buffer, or null if none
+ * has been saved yet (a brand-new install, or right after clearCanvas()).
+ * Binary fields round-trip through this driver as a BSON `Binary` wrapper,
+ * not a raw Buffer -- `.buffer` is where the actual bytes live.
  */
-function getCanvasCursor() {
-  return pixelCollection.find({}, { projection: { paletteIndex: 1 } });
+async function getCanvasBlob() {
+  const doc = await canvasCollection.findOne({ _id: CANVAS_DOC_ID });
+  return doc ? Buffer.from(doc.data.buffer) : null;
+}
+
+/**
+ * Overwrites the persisted canvas buffer wholesale, not a diff -- the
+ * caller (snapshot.js) already holds the full, authoritative current state
+ * in memory, so this is purely a durability snapshot for surviving a
+ * restart, not something this module needs to merge or interpret.
+ */
+async function saveCanvasBlob(buffer) {
+  await canvasCollection.updateOne({ _id: CANVAS_DOC_ID }, { $set: { data: buffer } }, { upsert: true });
 }
 
 /**
@@ -142,7 +160,8 @@ module.exports = {
   getUserAvatar,
   saveUserAvatar,
   getPixel,
-  getCanvasCursor,
+  getCanvasBlob,
+  saveCanvasBlob,
   getPixelsSince,
   addPixels,
   clearCanvas,

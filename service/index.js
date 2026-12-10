@@ -283,7 +283,7 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
 apiRouter.delete('/wall', verifyAuth, async (req, res) => {
   await database.clearCanvas();
   pixelBuffer.clear(); // otherwise a flush shortly after would resurrect whatever was still buffered
-  snapshot.clearSnapshot();
+  await snapshot.clearSnapshot();
   liveUpdates.broadcast({ type: 'clear' });
   res.status(204).end();
 });
