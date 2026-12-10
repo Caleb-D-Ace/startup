@@ -84,9 +84,11 @@ function connectLiveUpdates() {
     wsReconnectAttempt = 0;
   };
 
+  // The server's broadcast payloads (see service/liveUpdates.js) are already
+  // shaped as { type, ... } events -- the same shape notify()/subscribe()
+  // use locally -- so this can hand them off as-is, no translation needed.
   socket.onmessage = (event) => {
-    // TODO: bridge into notify() once the message shape is wired up (next step).
-    console.log("Live update received:", event.data);
+    notify(JSON.parse(event.data));
   };
 
   // A connection error is always followed by a close event, so reconnecting
@@ -162,15 +164,13 @@ export async function fetchPixelsSince(since) {
 
 /**
  * Wipes every painted pixel (testing/demo only). Leaves xp alone -- it's
- * lifetime, not tied to current contents. Only notifies on success, so a
- * failed request doesn't show as cleared locally.
+ * lifetime, not tied to current contents. No local notify() here -- the
+ * server broadcasts { type: "clear" } to every connected client, including
+ * this one, once it's actually done (see service/liveUpdates.js); notifying
+ * here too would double it up for the client that clicked the button.
  */
 export async function clearCanvas() {
-  const response = await fetch("/api/wall", { method: "DELETE" });
-  if (!response.ok) {
-    return;
-  }
-  notify({ type: "clear" });
+  await fetch("/api/wall", { method: "DELETE" });
 }
 
 /**
@@ -254,10 +254,12 @@ async function submitStrokeNow(stroke) {
     throw new Error(`Stroke submission failed: ${response.status} ${response.statusText}`);
   }
   const result = await response.json();
-  const { pixels, username } = result;
 
-  notify({ type: "stroke", pixels, username });
-
+  // No local notify() here, deliberately -- the server broadcasts this same
+  // stroke back to every connected client, including the one that just
+  // submitted it (see service/liveUpdates.js). wall.jsx's subscription
+  // already treats "what I just painted" and "what a peer just painted"
+  // identically; notifying here too would just double-apply our own stroke.
   return result;
 }
 
