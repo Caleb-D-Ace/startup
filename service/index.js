@@ -7,6 +7,7 @@ const database = require ('./database');
 const snapshot = require('./snapshot');
 const pixelBuffer = require('./pixelBuffer');
 const userCache = require('./userCache');
+const { WebSocketServer } = require('ws');
 
 const app = express();
 const port = process.argv.length > 2 ? process.argv[2] : 4000;
@@ -274,9 +275,22 @@ async function start() {
   snapshot.startAutoRefresh();
   pixelBuffer.startAutoFlush();
   userCache.startAutoFlush();
-  app.listen(port, () => {
+  // Capture the underlying http.Server so the WebSocketServer below can
+  // share this same port instead of opening a second listener.
+  const httpServer = app.listen(port, () => {
     console.log(`Listening on port ${port}`);
   });
+
+  // Attaches via the `server` option -- this makes it share httpServer's
+  // existing port rather than listening on a new one of its own.
+  const wss = new WebSocketServer({ server: httpServer });
+  wss.on('connection', (socket) => {
+    console.log('WebSocket client connected');
+    socket.on('close', () => {
+      console.log('WebSocket client disconnected');
+    });
+  });
+
 }
 
 start();
