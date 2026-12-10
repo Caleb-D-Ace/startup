@@ -283,6 +283,7 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
 apiRouter.delete('/wall', verifyAuth, async (req, res) => {
   await database.clearCanvas();
   pixelBuffer.clear(); // otherwise a flush shortly after would resurrect whatever was still buffered
+  snapshot.clearSnapshot();
   liveUpdates.broadcast({ type: 'clear' });
   res.status(204).end();
 });
@@ -298,7 +299,7 @@ apiRouter.get('/leaderboard', async (req, res) => {
 // awaits one render up front rather than leaving the cache empty until the
 // first periodic refresh fires.
 async function start() {
-  await snapshot.refreshSnapshot();
+  await snapshot.loadSnapshot();
   snapshot.startAutoRefresh();
   pixelBuffer.startAutoFlush();
   userCache.startAutoFlush();

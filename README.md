@@ -217,9 +217,9 @@ For this deliverable I did the following. I checked the box `[x]` and added a de
 
 For this deliverable I did the following. I checked the box `[x]` and added a description for things I completed.
 
-- [ ] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
-- [ ] **Backend listens for WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Frontend makes WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **Data sent over WebSocket connection** - I did not complete this part of the deliverable.
-- [ ] **WebSocket data displayed** - I did not complete this part of the deliverable.
-- [ ] **Application is fully functional** - I did not complete this part of the deliverable.
+- [X] I completed the prerequisites for this deliverable (Simon deployed, GitHub link, Git commits)
+- [X] **Backend listens for WebSocket connection** - A `WebSocketServer` (from the `ws` package) attaches directly to the existing HTTP server in `service/index.js`, so it shares the same port instead of opening a second one. `service/liveUpdates.js` tracks connected clients in a `Set` and exposes a `broadcast()` helper.
+- [X] **Frontend makes WebSocket connection** - `canvasApi.js` opens a connection on load. If the connection gets lost, tries to reconnect. 
+- [X] **Data sent over WebSocket connection** - Submitting a stroke or clearing the wall broadcasts that event to every connected client.
+- [X] **WebSocket data displayed** - Canvas, activity feed, and viewer count show up live for all connected clients. Canvas draws in REAL TIME. Super hyped about that.
+- [X] **Application is fully functional** - It sure is
