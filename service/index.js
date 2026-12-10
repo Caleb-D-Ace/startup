@@ -28,6 +28,15 @@ const authCookieName = 'token';
 const CANVAS_WIDTH = 1280;
 const CANVAS_HEIGHT = 720;
 
+// Caps how often one username's painting broadcasts an activity
+// notification -- a fast drag submits a chunk every ~28px/250ms, which
+// would otherwise flood every connected viewer's feed with repeats. Lives
+// here (not per-client) because the notification itself is now broadcast to
+// everyone -- a per-client throttle would let every viewer decide
+// differently whether a given stroke was "new" activity.
+const ACTIVITY_THROTTLE_MS = 5000;
+const lastActivityAt = new Map(); // username -> timestamp of its last broadcast activity notification
+
 // Mints a fresh token for this login, remembers it on the user (so several
 // browsers/devices can be logged in as the same user at once), and sets it
 // as an httpOnly cookie so client JS never has direct access to it.
@@ -251,6 +260,20 @@ apiRouter.post('/wall/strokes', verifyAuth, async (req, res) => {
   const xp = userCache.addXp(req.user.username, pixels.length, paintedAt);
 
   liveUpdates.broadcast({ type: 'stroke', pixels, username: req.user.username });
+
+  // One activity broadcast per submission, throttled per username.
+  if (pixels.length > 0) {
+    const lastNotifiedAt = lastActivityAt.get(req.user.username) ?? 0;
+    if (paintedAt - lastNotifiedAt >= ACTIVITY_THROTTLE_MS) {
+      lastActivityAt.set(req.user.username, paintedAt);
+      const { x, y } = pixels[0];
+      liveUpdates.broadcast({
+        type: 'activity',
+        username: req.user.username,
+        message: `${req.user.username} painted near (${x}, ${y})`,
+      });
+    }
+  }
 
   res.send({ pixels, username: req.user.username, xp, level: getLevel(xp) });
 });

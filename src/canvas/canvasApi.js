@@ -64,12 +64,6 @@ export const QUICK_SWATCHES = [...new Set(QUICK_SWATCH_SOURCE_COLORS.map(hexToPa
 
 const subscribers = new Set();
 
-// Caps how often one username's painting generates an activity
-// notification -- a fast drag flushes a chunk every ~28px/250ms, which
-// would otherwise flood the feed with repeats.
-const ACTIVITY_THROTTLE_MS = 5000;
-const lastActivityAt = new Map(); // username -> timestamp of its last emitted activity notification
-
 function notify(event) {
   subscribers.forEach((callback) => callback(event));
 }
@@ -231,17 +225,6 @@ async function submitStrokeNow(stroke) {
   const { pixels, username } = result;
 
   notify({ type: "stroke", pixels, username });
-
-  // One activity message per submission, throttled per username.
-  if (pixels.length > 0) {
-    const now = Date.now();
-    const lastNotifiedAt = lastActivityAt.get(username) ?? 0;
-    if (now - lastNotifiedAt >= ACTIVITY_THROTTLE_MS) {
-      lastActivityAt.set(username, now);
-      const { x, y } = pixels[0];
-      notify({ type: "activity", username, message: `${username} painted near (${x}, ${y})` });
-    }
-  }
 
   return result;
 }
